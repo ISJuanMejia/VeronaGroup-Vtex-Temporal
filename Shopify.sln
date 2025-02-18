@@ -1,0 +1,46 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.11.35303.130
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Compartido", "Compartido\Compartido.csproj", "{870741BB-A3F5-43D2-A799-37B735F77AAE}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Shopify", "Shopify", "{059B42C0-1D25-403F-BBDC-245E1BB391A6}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Compartido", "Compartido", "{A7BB5C0C-D268-459D-ABB9-579AB7182168}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Shopify.Escuchador", "Shopify.Escuchador\Shopify.Escuchador.csproj", "{7F3200CA-18FA-464D-ACE7-46DC36564822}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Shopify.Satelite", "Shopify.Satelite\Shopify.Satelite.csproj", "{351C8A87-22CA-4127-83BA-F53DDF8CE4FA}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{870741BB-A3F5-43D2-A799-37B735F77AAE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{870741BB-A3F5-43D2-A799-37B735F77AAE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{870741BB-A3F5-43D2-A799-37B735F77AAE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{870741BB-A3F5-43D2-A799-37B735F77AAE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7F3200CA-18FA-464D-ACE7-46DC36564822}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7F3200CA-18FA-464D-ACE7-46DC36564822}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7F3200CA-18FA-464D-ACE7-46DC36564822}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7F3200CA-18FA-464D-ACE7-46DC36564822}.Release|Any CPU.Build.0 = Release|Any CPU
+		{351C8A87-22CA-4127-83BA-F53DDF8CE4FA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{351C8A87-22CA-4127-83BA-F53DDF8CE4FA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{351C8A87-22CA-4127-83BA-F53DDF8CE4FA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{351C8A87-22CA-4127-83BA-F53DDF8CE4FA}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{870741BB-A3F5-43D2-A799-37B735F77AAE} = {A7BB5C0C-D268-459D-ABB9-579AB7182168}
+		{7F3200CA-18FA-464D-ACE7-46DC36564822} = {059B42C0-1D25-403F-BBDC-245E1BB391A6}
+		{351C8A87-22CA-4127-83BA-F53DDF8CE4FA} = {059B42C0-1D25-403F-BBDC-245E1BB391A6}
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {7C070DA1-3971-4DFB-B803-630A7B720B8F}
+	EndGlobalSection
+EndGlobal
