@@ -48,57 +48,54 @@ namespace Shopify.Satelite
                         return;
                     }
                 }
-
-                if (argumento != 2503)
+                if (argumento != 2487)
                 {
                     _execSqlData.ObtenerPropiedades();
                 }
-             
                 // _Interfaces.Obtener();
                 switch (argumento)
                 {
-                    case 2503:
+                    case 2487:
                         _parametrosSistema.DescargarConfiguracionesSistema();
                         break;
 
-                    case 2496: //Descargar productos
+                    case 2477:
                         await _products.ProductRequest(_unitOfWork);
                         break;
 
-                    case 2500:
+                    case 2481:
                         await _products.ProductAdd(_unitOfWork, _execSqlData, argumento);
                         break;
 
-                    case 2035:
-                        _parametrosSistema.DescargarConfiguracionesSistema();
+                    case 2479:
                         await _erpWebServicesProcess.syncErp(_unitOfWork, _execSqlData, argumento);
                         break;
                             
                     //ubicacion geografica siesa
-                    case 3103:
+                    case 2484:
                         await _erpProcess.BulkProcess(_unitOfWork, argumento, _execSqlData, "Carga locaciones desde siesa");
                         break;
 
                     //inventario  siesa
-                    case 2501:
+                    case 2485:
                         await _erpProcess.BulkProcess(_unitOfWork, argumento, _execSqlData,"Carga inventario desde siesa");
                         break;
 
                     //precios  siesa
-                    case 2505:
+                    case 2486:
                         await _erpProcess.BulkProcess(_unitOfWork, argumento, _execSqlData, "Carga precios desde siesa");
                         break;
 
                     //Actualiza inventario sh
-                    case 2497:
+                    case 2478:
                         await _products.InventoryUpdate(_unitOfWork);
                         break;
                         //actualiza precios
-                    case 2499:
+                    case 2480:
                         await _products.PriceUpdate(_unitOfWork);
                         break;
 
-                    case 2502:
+                    case 2232:
                         await _carriesProccess.CoordinadoraShippingProccess(_unitOfWork, _execSqlData,argumento);
                         break;
 
