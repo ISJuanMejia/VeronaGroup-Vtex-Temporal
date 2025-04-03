@@ -8,5 +8,5 @@
         const string DBPassword = "8kwjm1Z1n7lX";
         public static string conn { get; set; } = $"Server={DBServer};Database={DBName};User Id={DBUser};Password={DBPassword};TrustServerCertificate=True;";
 
-    }
+    }   
 }
