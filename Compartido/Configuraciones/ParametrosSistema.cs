@@ -17,6 +17,7 @@ namespace Compartido.Configuraciones
                 {
                     WriteToFile(Path.Combine(Environment.CurrentDirectory, Configuracion.parametros), Seguridad.Encriptar(requestParametros.Content));
                     AgregarTransaccionLog(DescargaParametrosExitosa, fechaInicioProceso, true);
+                    Console.WriteLine(DescargaParametrosExitosa);
                 }
                 else
                 {
@@ -28,10 +29,12 @@ namespace Compartido.Configuraciones
                 {
                     WriteToFile(Path.Combine(Environment.CurrentDirectory, Configuracion.queries), Seguridad.Encriptar(requestQueries.Content));
                     AgregarTransaccionLog(DescargaQueriesExitosa, fechaInicioProceso, true);
+                    Console.WriteLine(DescargaQueriesExitosa);
                 }
                 else
                 {
                     AgregarTransaccionLog($"InterfacesQueriesPorSistema: [{requestQueries.StatusCode}]-{requestQueries.Content}", fechaInicioProceso, false);
+                    Console.WriteLine($"InterfacesQueriesPorSistema: [{requestQueries.StatusCode}]-{requestQueries.Content}");
                 }
             }
             catch

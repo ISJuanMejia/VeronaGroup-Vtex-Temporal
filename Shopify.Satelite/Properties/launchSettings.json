@@ -2,7 +2,7 @@
   "profiles": {
     "Shopify.Satelite": {
       "commandName": "Project",
-      "commandLineArgs": "2487"
+      "commandLineArgs": "2503"
     }
   }
 }
