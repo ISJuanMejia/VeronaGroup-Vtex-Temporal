@@ -113,6 +113,73 @@ namespace Shopify.Satelite.Products
                 throw;
             }
         }
+
+        public async Task InventoryDownload(UnitOfWork unitOfWork, ExecSqlData _execSqlData, int argumento)
+        {
+            try
+            {
+                var connectionString = unitOfWork.GetConnectionString();
+                var interfaceQueries = GetOflineInterfaceConfig(argumento);
+
+                if (!interfaceQueries.Any()) return;
+
+                foreach (var query in interfaceQueries)
+                {
+                    var dataTable = await _execSqlData.GetQueryDTAsync(query.query, connectionString);
+
+                    if (dataTable.Rows.Count == 0) continue;
+
+                    var inventoryItems = dataTable.AsEnumerable().Select(row => new
+                    {
+                        id_variante = row.Field<string>("id_variante") ?? string.Empty,
+                        bodega = row.Field<string>("bodega") ?? string.Empty,
+                        inventario_obj = row.Field<string>("inventario_obj") ?? string.Empty,
+                        sku_erp = row.Field<string>("barcode") ?? string.Empty
+                    }).ToList();
+
+                    foreach (var item in inventoryItems)
+                    {
+                        var inventory = await unitOfWork.inventarios.FirstOrDefaultAsync(x => x.id_variante == int.Parse(item.id_variante));
+
+                        if (inventory == null)
+                        {
+                            var newInventoryItem = new Inventarios
+                            {
+                                bodega = item.bodega,
+                                id_variante = int.Parse(item.id_variante),
+                                inventario_obj = item.inventario_obj,
+                                sku_erp = item.sku_erp
+                            };
+                            await unitOfWork.inventarios.AddAsync(newInventoryItem);
+                            await unitOfWork.SaveChangesAsync();
+                        }
+                        else
+                        {
+                            if (
+                                inventory.sku_erp != item.sku_erp || 
+                                inventory.bodega != item.bodega || 
+                                inventory.inventario_obj != item.inventario_obj
+                            )
+                            {
+                                inventory.sku_erp = item.sku_erp;
+                                inventory.bodega = item.bodega;
+                                inventory.inventario_obj = item.inventario_obj;
+                                inventory.sincronizado = false;
+                                inventory.fecha_sincronizacion = null;
+
+                                await unitOfWork.inventarios.UpdateAsync(inventory);
+                                await unitOfWork.SaveChangesAsync();
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                AgregarTransaccionLog($"Excepción al crear productos, error: {ex.InnerException?.Message ?? ex.Message}", fechaInicioProceso, false);
+            }
+        }
+
         public async Task InventoryUpdate(UnitOfWork _unitOfWork)
         {
             var inventarioList = new List<Inventarios>();
