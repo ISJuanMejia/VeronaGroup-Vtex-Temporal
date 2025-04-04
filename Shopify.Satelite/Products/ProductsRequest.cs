@@ -115,13 +115,49 @@ namespace Shopify.Satelite.Products
         }
         public async Task InventoryUpdate(UnitOfWork _unitOfWork)
         {
+            var inventarioList = new List<Inventarios>();
+            var inventario = await _unitOfWork.inventarios.WhereAsync(x => !x.sincronizado);
+
+            foreach (var data in inventario)
+            {
+                try
+                {
+                    var response = await api.PostShopifyAsync("inventory_levels/set.json", data?.inventario_obj!);
+                    if (response.IsSuccessStatusCode && data != null)
+                    {
+                        inventarioList.Add(data);
+                    }
+                    await Task.Delay(250);
+                }
+                catch (Exception ex)
+                {
+                    AgregarTransaccionLog($"Excepción al procesar el inventario, error: {ex.Message}", fechaInicioProceso, false);
+                }
+            }
+
+            if (inventarioList.Any())
+            {
+                inventarioList.ForEach(x =>
+                {
+                    x.sincronizado = true;
+                    x.fecha_sincronizacion = DateTime.Now.ToLocalTime();
+                });
+
+                await _unitOfWork.inventarios.UpdateRangeAsync(inventarioList);
+                await _unitOfWork.SaveChangesAsync();
+            }
+        }
+
+        // !Shopify limita la cantidad de peticiones simultaneas
+        public async Task ParallelInventoryUpdate(UnitOfWork _unitOfWork)
+        {
             List<Inventarios> inventarioList = new();
             var inventario = await _unitOfWork.inventarios.WhereAsync(x => !x.sincronizado);
 
             var tasks = new List<Task>();
             var options = new ParallelOptions
             {
-                MaxDegreeOfParallelism = 10
+                MaxDegreeOfParallelism = 1
             };
             Parallel.ForEach(inventario, options, data =>
             {
@@ -129,8 +165,8 @@ namespace Shopify.Satelite.Products
                 {
                     try
                     {
-                        var response = await api.PostShopifyAsync("inventory_levels/adjust.json", data?.inventario_obj!);
-                        if (response.IsSuccessStatusCode)
+                        var response = await api.PostShopifyAsync("inventory_levels/set.json", data?.inventario_obj!);
+                        if (response.IsSuccessStatusCode && data != null)
                         {
                             inventarioList.Add(data);
                         }
@@ -156,6 +192,7 @@ namespace Shopify.Satelite.Products
                 await _unitOfWork.SaveChangesAsync();
             }
         }
+
         public async Task PriceUpdate(UnitOfWork _unitOfWork)
         {
             List<Precios> preciosList = new();
