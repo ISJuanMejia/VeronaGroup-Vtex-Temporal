@@ -60,11 +60,11 @@ namespace Shopify.Satelite
                         _parametrosSistema.DescargarConfiguracionesSistema();
                         break;
                     //Obtener los productos y sus variantes desde Shopify hacía la base de datos de la integración
-                    case 2477:
+                    case 2496:
                         await _products.ProductRequest(_unitOfWork);
                         break;
                     //Crear productos desde el ERP hacía Shopify
-                    case 2481:
+                    case 2500:
                         await _products.ProductAdd(_unitOfWork, _execSqlData, argumento);
                         break;
                     //Ejecuta peticiones desde la Base de datos de la integración hacía Connekta
@@ -72,26 +72,26 @@ namespace Shopify.Satelite
                         await _erpWebServicesProcess.syncErp(_unitOfWork, _execSqlData, argumento);
                         break;
                     //Obtener las ubicaciones desde los maestros del ERP
-                    case 2484:
+                    case 2504:
                         await _erpProcess.BulkProcess(_unitOfWork, argumento, _execSqlData, "Carga locaciones desde siesa");
                         break;
                     //Obtener el inventario de los items y sus extenciones desde el ERP
-                    case 2485:
-                        await _erpProcess.BulkProcess(_unitOfWork, argumento, _execSqlData,"Carga inventario desde siesa");
+                    case 3626:
+                        await _products.InventoryDownload(_unitOfWork, _execSqlData, argumento);
                         break;
                     //Obtener los precios de los items y sus extenciones desde el ERP
-                    case 2486:
+                    case 2505:
                         await _erpProcess.BulkProcess(_unitOfWork, argumento, _execSqlData, "Carga precios desde siesa");
                         break;
                     //Actualiza el inventario de productos y variantes desde la base de datos de la integración hacía Shopify
-                    case 2478:
+                    case 2497:
                         await _products.InventoryUpdate(_unitOfWork);
                         break;
                     //Actualiza los precios de los productos y variantes desde la base de datos de la integración hacía Shopify
-                    case 2480:
+                    case 2499:
                         await _products.PriceUpdate(_unitOfWork);
                         break;
-                    case 2232:
+                    case 2502:
                         await _carriesProccess.CoordinadoraShippingProccess(_unitOfWork, _execSqlData,argumento);
                         break;
 
