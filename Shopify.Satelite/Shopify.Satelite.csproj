@@ -42,6 +42,8 @@
 
   <ItemGroup>
     <Folder Include="sql\compromisos\" />
+    <Folder Include="sql\inventario\" />
+    <Folder Include="sql\productos\" />
     <Folder Include="sql\terceros\" />
   </ItemGroup>
 

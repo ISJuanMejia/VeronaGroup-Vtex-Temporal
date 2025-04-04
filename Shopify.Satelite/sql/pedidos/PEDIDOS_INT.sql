@@ -20,9 +20,8 @@ BEGIN TRY
 		,json VARCHAR(MAX)
 	)
 	DECLARE @tmpDescuento	TABLE ( 
-		f431_nro_registro	INT
-		,f432_tasa			NVARCHAR(10)
-		,f432_vlr_uni		NVARCHAR(20)
+		[row]	int
+		,amount	nvarchar(20)
 	)
 
 	DECLARE	@order						VARCHAR(30)
@@ -41,6 +40,7 @@ BEGIN TRY
 	DECLARE	@IdBodega					VARCHAR(5)		=	'BD024'
 	DECLARE @NumDiasEntrega				INT				=	1
 	DECLARE	@IdMotivoProducto			VARCHAR(2)		=	'01'
+	DECLARE @IdMotivoObsequio			VARCHAR(2)		=	'03'
 	DECLARE	@IdMotivoFlete				VARCHAR(2)		=	'01'
 	DECLARE @ListaPrecioProducto		VARCHAR(3)		=	'003'	/*001 Cerrada, 003 abierta*/
 	DECLARE @IdFlete					VARCHAR(20)		=	'1 111 1111 11'
@@ -196,8 +196,118 @@ BEGIN TRY
 			)						AS	f431_nro_registro
 			,v.sku_erp				AS	f431_codigo_barras
 			,@IdBodega				AS	f431_id_bodega
-			,@IdMotivoProducto		AS	f431_id_motivo
-			,@IndObsequio			AS	f431_ind_obsequio
+			,CASE
+				WHEN 
+					NOT EXISTS (
+						SELECT * FROM OPENJSON(LineItems.value, '$.discount_allocations')
+					)
+					THEN @IdMotivoProducto
+				WHEN 
+					EXISTS (
+						SELECT * FROM OPENJSON(LineItems.value, '$.discount_allocations')
+					)
+					THEN (
+						SELECT
+							CASE 
+								WHEN CAST(
+									ROUND(
+										CAST(
+											REPLACE(
+												JSON_VALUE(LineItems.value, '$.price')
+												, ','
+												, '.'
+											) AS DECIMAL(18,2)
+										), 2
+									) AS DECIMAL(18,2)
+								) - CAST(
+									ROUND(
+										CAST(
+											REPLACE(
+												JSON_VALUE(da.value, '$.amount')
+												, ','
+												, '.'
+											) AS DECIMAL(18,2)
+										), 2
+									) AS DECIMAL(18,2)
+								) = 0 THEN @IdMotivoObsequio
+								WHEN CAST(
+									ROUND(
+										CAST(
+											REPLACE(
+												JSON_VALUE(LineItems.value, '$.price')
+												, ','
+												, '.'
+											) AS DECIMAL(18,2)
+										), 2
+									) AS DECIMAL(18,2)
+								) - CAST(
+									ROUND(
+										CAST(
+											REPLACE(
+												JSON_VALUE(da.value, '$.amount')
+												, ','
+												, '.'
+											) AS DECIMAL(18,2)
+										), 2
+									) AS DECIMAL(18,2)
+								) != 0 THEN @IdMotivoProducto
+							END
+						FROM OPENJSON(LineItems.value, '$.discount_allocations') as da
+					)
+			END	AS	f431_id_motivo
+			,CASE
+				WHEN NOT EXISTS (SELECT * FROM OPENJSON(LineItems.value, '$.discount_allocations'))
+					THEN 0
+				WHEN EXISTS (SELECT * FROM OPENJSON(LineItems.value, '$.discount_allocations'))
+					THEN (
+						SELECT
+							CASE 
+								WHEN CAST(
+									ROUND(
+										CAST(
+											REPLACE(
+												JSON_VALUE(LineItems.value, '$.price')
+												, ','
+												, '.'
+											) AS DECIMAL(18,2)
+										), 2
+									) AS DECIMAL(18,2)
+								) - CAST(
+									ROUND(
+										CAST(
+											REPLACE(
+												JSON_VALUE(da.value, '$.amount')
+												, ','
+												, '.'
+											) AS DECIMAL(18,2)
+										), 2
+									) AS DECIMAL(18,2)
+								) = 0 THEN 1
+								WHEN CAST(
+									ROUND(
+										CAST(
+											REPLACE(
+												JSON_VALUE(LineItems.value, '$.price')
+												, ','
+												, '.'
+											) AS DECIMAL(18,2)
+										), 2
+									) AS DECIMAL(18,2)
+								) - CAST(
+									ROUND(
+										CAST(
+											REPLACE(
+												JSON_VALUE(da.value, '$.amount')
+												, ','
+												, '.'
+											) AS DECIMAL(18,2)
+										), 2
+									) AS DECIMAL(18,2)
+								) != 0 THEN 0
+							END
+						FROM OPENJSON(LineItems.value, '$.discount_allocations') as da
+					)
+			END	AS	f431_ind_obsequio
 			,FORMAT(
 				DATEADD(
 					DAY
@@ -280,6 +390,7 @@ BEGIN TRY
 			FROM OPENJSON(@json, '$.shipping_lines')	AS	sl
 		END
 
+		/*	Valida el descuento	*/
         IF EXISTS (SELECT value FROM OPENJSON(@json,'$.discount_applications'))
         BEGIN
             SELECT 
@@ -297,44 +408,26 @@ BEGIN TRY
             /*  Valida descuento por línea  */
             IF EXISTS (SELECT TOP 1 target_type FROM #thm_Descuentostemp WHERE target_type='line_item')
             BEGIN
+				IF OBJECT_ID('tempdb..#thm_line_item_discounts') IS NOT NULL DROP TABLE #thm_line_item_discounts;
+				SELECT
+					ROW_NUMBER() OVER (ORDER BY (JSON_VALUE(LineItems.value, '$.id')))												as f431_nro_registro,
+					convert(money,JSON_VALUE(Discount.value, '$.amount'))/convert(money,JSON_VALUE(LineItems.value, '$.quantity'))	as f432_vlr_uni,
+					convert(money,JSON_VALUE(LineItems.value, '$.price')) - convert(money,JSON_VALUE(Discount.value, '$.amount'))	as item_discount_price
+				INTO #thm_line_item_discounts
+				FROM OPENJSON(@json, '$.line_items') AS LineItems
+				CROSS APPLY OPENJSON(LineItems.value, '$.discount_allocations') AS Discount
+
                 INSERT INTO @tmpDescuento
                 SELECT
-                    ROW_NUMBER() OVER (
-                        ORDER BY (
-                            JSON_VALUE(LineItems.value, '$.id')
-                        )
-                    )   AS  f431_nro_registro
-                    ,CASE
-                        WHEN    
-                            JSON_VALUE(@json, '$.discount_applications[0].value_type') = 'fixed_amount' 
-                            THEN    0
-                        ELSE    
-                            CAST(
-                                FLOOR(
-                                    CAST(
-                                        JSON_VALUE(@json, '$.discount_applications[0].value')   AS  FLOAT
-                                    )
-                                )   AS  INT
-                            )
-                    END	AS  f432_tasa
-                    ,CASE
-                        WHEN 
-                            JSON_VALUE(@json, '$.discount_applications[0].value_type')  =   'percentage'
-                            THEN    0
-                        ELSE
-                            CAST(
-                                FLOOR(
-                                    CAST(
-                                        JSON_VALUE(@json, '$.discount_applications[0].value')   AS  FLOAT
-                                    )
-                                )   AS  INT
-                            )	 
-                    END AS  f432_vlr_uni
-				FROM    OPENJSON(@json, '$.line_items')    AS  LineItems
-                CROSS APPLY OPENJSON(LineItems.value, '$.discount_allocations') AS  Discount
+                    f431_nro_registro,
+					f432_vlr_uni
+				FROM #thm_line_item_discounts
+				WHERE 
+					item_discount_price > 0	
+					AND
+					f432_vlr_uni > 0
 
-                SELECT * FROM #thm_Descuentostemp
-                SELECT * FROM @tmpDescuento
+				IF OBJECT_ID('tempdb..#thm_line_item_discounts') IS NOT NULL DROP TABLE #thm_line_item_discounts;
             END
         END
 
@@ -639,10 +732,9 @@ BEGIN TRY
 					)
 					,[Descuentos]				=	(
 						SELECT 
-							*
-/*							[row]	AS	f431_nro_registro,
+							[row]	AS	f431_nro_registro
 							,amount	AS	f432_vlr_uni
-*/						FROM @tmpDescuento
+						FROM @tmpDescuento
 						FOR JSON PATH
 					)
 				FOR JSON PATH
