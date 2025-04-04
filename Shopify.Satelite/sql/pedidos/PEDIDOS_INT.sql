@@ -297,13 +297,6 @@ BEGIN TRY
             /*  Valida descuento por línea  */
             IF EXISTS (SELECT TOP 1 target_type FROM #thm_Descuentostemp WHERE target_type='line_item')
             BEGIN
-                IF OBJECT_ID('tempdb..#thm_line_item_discounts') IS NOT NULL DROP TABLE #thm_line_item_discounts;
-
-                SELECT
-                    discount.value
-				FROM    OPENJSON(@json, '$.line_items')    AS  LineItems
-                CROSS APPLY OPENJSON(LineItems.value, '$.discount_allocations') AS  Discount
-
                 INSERT INTO @tmpDescuento
                 SELECT
                     ROW_NUMBER() OVER (
@@ -374,7 +367,8 @@ BEGIN TRY
         DECLARE @IndexDesc INT 
         DECLARE @Descuento NVARCHAR(100)
         DECLARE @typediscount NVARCHAR(100)
-        DECLARE @amount NVARCHAR(100)*/
+        DECLARE @amount NVARCHAR(100)
+*/
 
 /*      CREATE TABLE #thm_Descuentos
         (
@@ -545,84 +539,87 @@ BEGIN TRY
                 , ''
                     SELECT * 
                     FROM    t126_mc_items_precios 
-                    INNER JOIN  t121_mc_items_extensiones   ON  f121_rowid  =   f126_rowid_item_ext WHERE f126_id_lista_precio = ''''001'''' '')');
-	--begin
-	--	insert into @tmpDescuento
-	--	SELECT
-	--		m.f431_nro_registro								as row,
-	--		p.f126_precio - JSON_VALUE(li.value, '$.price')	as amount
-	--	FROM  #thm_Movimientos m
-	--	INNER JOIN ##thm_PreciosErp p ON m.f431_codigo_barras = p.f121_id_barras_principal
-	--	INNER JOIN variantes v on v.sku_erp = m.f431_codigo_barras
-	--	INNER JOIN OPENJSON(@json, '$.line_items') AS li ON v.id_variante = JSON_VALUE(li.value, '$.variant_id')
-	--	WHERE  m.f431_codigo_barras IS NOT NULL and p.f126_precio - JSON_VALUE(li.value, '$.price') > 0;
-		
-		/*EXEC('
-			SELECT DISTINCT 
-				f126_precio
-				,f121_id_barras_principal
-				, f126_fecha_activacion
-			INTO ##thm_PreciosErp 
-			FROM OPENROWSET(
-				''SQLNCLI''
-				,''' + @conexion + '''
-				,''SELECT * 
-				FROM '+@base_datos + '.dbo.t126_mc_items_precios 
-				INNER JOIN '+@base_datos +'.dbo.t121_mc_items_extensiones ON f121_rowid = f126_rowid_item_ext 
-				--WHERE f126_id_lista_precio = ''''18'''' ''
+                    INNER JOIN  t121_mc_items_extensiones   ON  f121_rowid  =   f126_rowid_item_ext WHERE f126_id_lista_precio = ''''001'''' ''
 			)'
 		);
+		BEGIN
+			INSERT INTO @tmpDescuento
+			SELECT
+				m.f431_nro_registro									AS	row
+				,p.f126_precio - JSON_VALUE(li.value, '$.price')	AS	amount
+			FROM  #thm_Movimientos m
+			INNER JOIN ##thm_PreciosErp p ON m.f431_codigo_barras = p.f121_id_barras_principal
+			INNER JOIN variantes v on v.sku_erp = m.f431_codigo_barras
+			INNER JOIN OPENJSON(@json, '$.line_items') AS li ON v.id_variante = JSON_VALUE(li.value, '$.variant_id')
+			WHERE  m.f431_codigo_barras IS NOT NULL and p.f126_precio - JSON_VALUE(li.value, '$.price') > 0;
+*/		
+/*			EXEC('
+				SELECT DISTINCT 
+					f126_precio
+					,f121_id_barras_principal
+					, f126_fecha_activacion
+				INTO ##thm_PreciosErp 
+				FROM OPENROWSET(
+					''SQLNCLI''
+					,''' + @conexion + '''
+					,''
+					SELECT * 
+						FROM '+@base_datos + '.dbo.t126_mc_items_precios 
+						INNER JOIN '+@base_datos +'.dbo.t121_mc_items_extensiones ON f121_rowid = f126_rowid_item_ext 
+						WHERE f126_id_lista_precio = ''''18'''' ''
+				)'
+			);
 
-		DECLARE @tmpPrecio TABLE (
-			f126_precio					FLOAT
-			,f121_id_barras_principal	NVARCHAR(100)
+			DECLARE @tmpPrecio TABLE (
+				f126_precio					FLOAT
+				,f121_id_barras_principal	NVARCHAR(100)
+			)
+
+			INSERT INTO @tmpPrecio
+			SELECT
+				f126_precio
+				,f121_id_barras_principal
+			FROM ##thm_PreciosErp prc 
+			INNER JOIN #thm_Movimientos	AS	mm	ON	mm.f431_codigo_barras	=	prc.f121_id_barras_principal 
+			WHERE
+				prc.f121_id_barras_principal	=	mm.f431_codigo_barras
+				AND
+				mm.f431_codigo_barras IS NOT NULL
+				AND 
+				f431_id_motivo					=	@IdMotivoProducto
+			ORDER BY f126_fecha_activacion DESC
+
+			INSERT INTO @tmpDescuento
+			SELECT
+				m.f431_nro_registro
+				,pe.f126_precio - JSON_VALUE(li.value, '$.price') as amount
+			FROM  #thm_Movimientos m
+			LEFT JOIN (
+				SELECT 
+					*,
+					ROW_NUMBER() OVER (
+						PARTITION BY f121_id_barras_principal 
+						ORDER BY f126_fecha_activacion DESC
+					) AS rn
+				FROM ##thm_PreciosErp
+			)	AS	pe	ON	pe.f121_id_barras_principal	=	m.f431_codigo_barras 
+							AND
+							pe.rn	=	1
+			INNER JOIN variantes	AS	v	ON	v.sku_erp	=	m.f431_codigo_barras
+			INNER JOIN OPENJSON(@json, '$line_items')	AS	li	ON	v.id_variante	=	JSON_VALUE(li.value, '$.variant_id')
+			WHERE 
+				f431_id_motivo	=	@IdMotivoProducto
+				AND
+				pe.f126_precio - JSON_VALUE(li.value, '$.price')	>	0
+		END
+*/
+		INSERT INTO @final(
+			idDocumento,
+			indicaParalelismo,
+			descripcion,
+			idOrden,
+			json
 		)
-
-		INSERT INTO @tmpPrecio
-		SELECT
-			f126_precio
-			,f121_id_barras_principal
-		FROM ##thm_PreciosErp prc 
-		INNER JOIN #thm_Movimientos	AS	mm	ON	mm.f431_codigo_barras	=	prc.f121_id_barras_principal 
-		WHERE
-			prc.f121_id_barras_principal	=	mm.f431_codigo_barras
-			AND
-			mm.f431_codigo_barras IS NOT NULL
-			AND 
-			f431_id_motivo					=	@IdMotivoProducto
-		ORDER BY f126_fecha_activacion DESC
-
-		INSERT INTO @tmpDescuento
-		SELECT
-			m.f431_nro_registro
-			,pe.f126_precio - JSON_VALUE(li.value, '$.price') as amount
-		FROM  #thm_Movimientos m
-		LEFT JOIN (
-			SELECT 
-				*,
-				ROW_NUMBER() OVER (
-					PARTITION BY f121_id_barras_principal 
-					ORDER BY f126_fecha_activacion DESC
-				) AS rn
-			FROM ##thm_PreciosErp
-		)											AS	pe	ON	pe.f121_id_barras_principal	=	m.f431_codigo_barras 
-																AND
-																pe.rn						=	1
-		INNER JOIN variantes						AS	v	ON	v.sku_erp					=	m.f431_codigo_barras
-		INNER JOIN OPENJSON(@json, '$line_items')	AS	li	ON	v.id_variante				=	JSON_VALUE(li.value, '$.variant_id')
-		WHERE 
-			f431_id_motivo = @IdMotivoProducto
-			AND
-			pe.f126_precio - JSON_VALUE(li.value, '$.price') > 0
-	END
-	*/
-	INSERT INTO @final(
-		idDocumento,
-		indicaParalelismo,
-		descripcion,
-		idOrden,
-		json
-	)
 		SELECT 
 			@idDocumento
 			,@indicaParalelismo
@@ -640,18 +637,19 @@ BEGIN TRY
 						FROM #thm_Movimientos
 						FOR JSON PATH
 					)
-					/*,[Descuentos]				=	(
+					,[Descuentos]				=	(
 						SELECT 
-							[row]	AS	f431_nro_registro,
+							*
+/*							[row]	AS	f431_nro_registro,
 							,amount	AS	f432_vlr_uni
-						FROM @tmpDescuento
+*/						FROM @tmpDescuento
 						FOR JSON PATH
-					)*/
+					)
 				FOR JSON PATH
 				,WITHOUT_ARRAY_WRAPPER
 			);
 
-		/*DELETE @tmpDescuento*/
+		DELETE @tmpDescuento
 		
 		IF OBJECT_ID('tempdb..#thm_Pedidos')			IS NOT NULL DROP TABLE #thm_Pedidos;
 		IF OBJECT_ID('tempdb..#thm_Descuentos')			IS NOT NULL DROP TABLE #thm_Descuentos;

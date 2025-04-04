@@ -40,4 +40,9 @@
     </EmbeddedResource>
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="sql\compromisos\" />
+    <Folder Include="sql\terceros\" />
+  </ItemGroup>
+
 </Project>
