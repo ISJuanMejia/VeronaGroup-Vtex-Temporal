@@ -37,7 +37,7 @@ namespace Compartido.Configuraciones
             var queriesSistemaEncrypted = File.ReadAllText(Path.Combine(Environment.CurrentDirectory, Configuracion.queries));
             var queriesSistema = Seguridad.DesEncriptar(queriesSistemaEncrypted);
             var _InterfacesQueriesPorSiestemaRs = JsonConvert.DeserializeObject<InterfacesQueriesPorSiestemaRs>(queriesSistema);
-            return _InterfacesQueriesPorSiestemaRs!.detalle.FirstOrDefault(q => q.id == id_interface)?.querys?.OrderBy(x => x.orderBy??1).ToList()!;
+            return _InterfacesQueriesPorSiestemaRs!.detalle.FirstOrDefault(q => q.id == id_interface)?.querys?.Where(x => x.ejecutable == true).OrderBy(x => x.orderBy ?? 1).ToList()!;
         }
 
         public void ObtenerPropiedades()

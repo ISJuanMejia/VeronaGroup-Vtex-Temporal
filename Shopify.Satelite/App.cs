@@ -48,53 +48,49 @@ namespace Shopify.Satelite
                         return;
                     }
                 }
-                if (argumento != 2487)
+                if (argumento != 2503)
                 {
                     _execSqlData.ObtenerPropiedades();
                 }
                 // _Interfaces.Obtener();
                 switch (argumento)
                 {
-                    case 2487:
+                    //Descargar los parametros y los queries de Connekta
+                    case 2503:
                         _parametrosSistema.DescargarConfiguracionesSistema();
                         break;
-
+                    //Obtener los productos y sus variantes desde Shopify hacía la base de datos de la integración
                     case 2477:
                         await _products.ProductRequest(_unitOfWork);
                         break;
-
+                    //Crear productos desde el ERP hacía Shopify
                     case 2481:
                         await _products.ProductAdd(_unitOfWork, _execSqlData, argumento);
                         break;
-
-                    case 2479:
+                    //Ejecuta peticiones desde la Base de datos de la integración hacía Connekta
+                    case 2498:
                         await _erpWebServicesProcess.syncErp(_unitOfWork, _execSqlData, argumento);
                         break;
-                            
-                    //ubicacion geografica siesa
+                    //Obtener las ubicaciones desde los maestros del ERP
                     case 2484:
                         await _erpProcess.BulkProcess(_unitOfWork, argumento, _execSqlData, "Carga locaciones desde siesa");
                         break;
-
-                    //inventario  siesa
+                    //Obtener el inventario de los items y sus extenciones desde el ERP
                     case 2485:
                         await _erpProcess.BulkProcess(_unitOfWork, argumento, _execSqlData,"Carga inventario desde siesa");
                         break;
-
-                    //precios  siesa
+                    //Obtener los precios de los items y sus extenciones desde el ERP
                     case 2486:
                         await _erpProcess.BulkProcess(_unitOfWork, argumento, _execSqlData, "Carga precios desde siesa");
                         break;
-
-                    //Actualiza inventario sh
+                    //Actualiza el inventario de productos y variantes desde la base de datos de la integración hacía Shopify
                     case 2478:
                         await _products.InventoryUpdate(_unitOfWork);
                         break;
-                        //actualiza precios
+                    //Actualiza los precios de los productos y variantes desde la base de datos de la integración hacía Shopify
                     case 2480:
                         await _products.PriceUpdate(_unitOfWork);
                         break;
-
                     case 2232:
                         await _carriesProccess.CoordinadoraShippingProccess(_unitOfWork, _execSqlData,argumento);
                         break;
