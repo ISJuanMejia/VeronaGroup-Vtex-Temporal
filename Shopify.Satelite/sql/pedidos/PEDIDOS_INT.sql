@@ -44,11 +44,13 @@ BEGIN TRY
 	DECLARE	@IdMotivoFlete				VARCHAR(2)		=	'01'
 	DECLARE @ListaPrecioProducto		VARCHAR(3)		=	'003'	/*001 Cerrada, 003 abierta*/
 	DECLARE @IdFlete					VARCHAR(20)		=	'1 111 1111 11'
+	DECLARE @UnidadMedidaDefecto		VARCHAR(4)		=	'UND';
 	DECLARE	@UnidadMedidaFlete			VARCHAR(4)		=	'UND'
 	DECLARE @ListaPrecioFlete			VARCHAR(3)		=	'999'
 	DECLARE @IdClientePredeterminado	VARCHAR(40)		=	'99999999'
     DECLARE @IndObsequio                INT             =   0   
-    DECLARE @IndImpuestoAsumido         INT             =   0
+    DECLARE @IndImpuestoAsumidoProducto INT             =   0
+	DECLARE @IndImpuestoAsumidoObsequio INT             =   1
 	
 	EXEC('
 		SELECT DISTINCT 
@@ -182,7 +184,7 @@ BEGIN TRY
 				, 'yyyyMMdd'
 			)						AS	f430_fecha_entrega
 			,@NumDiasEntrega		AS	f430_num_dias_entrega
-			,@order					AS	f430_num_docto_referencia
+--			,@order					AS	f430_num_docto_referencia
 			,@order					AS	f430_referencia
 			,@order					AS	f430_notas
 		INTO	#thm_Pedidos
@@ -194,7 +196,10 @@ BEGIN TRY
 					JSON_VALUE(LineItems.value, '$.id')
 				)
 			)						AS	f431_nro_registro
-			,v.sku_erp				AS	f431_codigo_barras
+			,ISNULL(
+				v.sku_erp
+				,''
+			)						AS	f431_codigo_barras
 			,@IdBodega				AS	f431_id_bodega
 			,CASE
 				WHEN 
@@ -318,7 +323,10 @@ BEGIN TRY
 			)						AS	f431_fecha_entrega
 			,@NumDiasEntrega		AS	f431_num_dias_entrega
 			,@ListaPrecioProducto	AS	f431_id_lista_precio
-			,TRIM(f122_id_unidad)	AS	f431_id_unidad_medida
+			,ISNULL(
+				TRIM(f122_id_unidad)
+				,@UnidadMedidaDefecto
+			)						AS	f431_id_unidad_medida
 			,JSON_VALUE(
 				LineItems.value
 				, '$.quantity'
@@ -327,7 +335,66 @@ BEGIN TRY
 				LineItems.value
 				, '$.price'
 			)						AS	f431_precio_unitario
-			,@IndImpuestoAsumido	AS	f431_ind_impto_asumido
+			,
+			CASE
+				WHEN 
+					NOT EXISTS (
+						SELECT * FROM OPENJSON(LineItems.value, '$.discount_allocations')
+					)
+					THEN @IndImpuestoAsumidoProducto
+				WHEN 
+					EXISTS (
+						SELECT * FROM OPENJSON(LineItems.value, '$.discount_allocations')
+					)
+					THEN (
+						SELECT
+							CASE 
+								WHEN CAST(
+									ROUND(
+										CAST(
+											REPLACE(
+												JSON_VALUE(LineItems.value, '$.price')
+												, ','
+												, '.'
+											) AS DECIMAL(18,2)
+										), 2
+									) AS DECIMAL(18,2)
+								) - CAST(
+									ROUND(
+										CAST(
+											REPLACE(
+												JSON_VALUE(da.value, '$.amount')
+												, ','
+												, '.'
+											) AS DECIMAL(18,2)
+										), 2
+									) AS DECIMAL(18,2)
+								) = 0 THEN @IndImpuestoAsumidoObsequio
+								WHEN CAST(
+									ROUND(
+										CAST(
+											REPLACE(
+												JSON_VALUE(LineItems.value, '$.price')
+												, ','
+												, '.'
+											) AS DECIMAL(18,2)
+										), 2
+									) AS DECIMAL(18,2)
+								) - CAST(
+									ROUND(
+										CAST(
+											REPLACE(
+												JSON_VALUE(da.value, '$.amount')
+												, ','
+												, '.'
+											) AS DECIMAL(18,2)
+										), 2
+									) AS DECIMAL(18,2)
+								) != 0 THEN @IndImpuestoAsumidoProducto
+							END
+						FROM OPENJSON(LineItems.value, '$.discount_allocations') as da
+					)
+			END	AS	f431_ind_impto_asumido
 		INTO	#thm_Movimientos
 		FROM	OPENJSON(@json, '$.line_items')	AS	LineItems
 		LEFT JOIN	variantes			AS	v	ON	v.id_variante				=	JSON_VALUE(LineItems.value, '$.variant_id')
@@ -386,7 +453,7 @@ BEGIN TRY
                         , 2
 					) AS DECIMAL(18,2)
 				)					    AS	f431_precio_unitario
-				,@IndImpuestoAsumido	AS	f431_ind_impto_asumido
+				,@IndImpuestoAsumidoProducto	AS	f431_ind_impto_asumido
 			FROM OPENJSON(@json, '$.shipping_lines')	AS	sl
 		END
 

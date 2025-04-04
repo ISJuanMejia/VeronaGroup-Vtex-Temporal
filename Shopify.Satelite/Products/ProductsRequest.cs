@@ -139,14 +139,14 @@ namespace Shopify.Satelite.Products
 
                     foreach (var item in inventoryItems)
                     {
-                        var inventory = await unitOfWork.inventarios.FirstOrDefaultAsync(x => x.id_variante == int.Parse(item.id_variante));
+                        var inventory = await unitOfWork.inventarios.FirstOrDefaultAsync(x => x.id_variante == item.id_variante);
 
                         if (inventory == null)
                         {
                             var newInventoryItem = new Inventarios
                             {
                                 bodega = item.bodega,
-                                id_variante = int.Parse(item.id_variante),
+                                id_variante = item.id_variante,
                                 inventario_obj = item.inventario_obj,
                                 sku_erp = item.sku_erp
                             };
