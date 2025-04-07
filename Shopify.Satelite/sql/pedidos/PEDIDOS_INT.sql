@@ -33,8 +33,8 @@ BEGIN TRY
 	DECLARE	@idDocumento				INT				=	204171
 			,@indicaParalelismo			BIT				=	0
 			,@descripcion				VARCHAR(100)	=	'PEDIDOS_INT'
-	DECLARE @conexion					NVARCHAR(MAX)	=	(SELECT TOP 1 cadena_conexion FROM Conexiones)
-	DECLARE @base_datos					NVARCHAR(MAX)	=	(SELECT TOP 1 base_datos FROM Conexiones)
+	DECLARE @conexion					NVARCHAR(MAX)	=	(SELECT TOP 1 cadena_conexion FROM Conexiones WHERE id = 2)
+	DECLARE @base_datos					NVARCHAR(MAX)	=	(SELECT TOP 1 base_datos FROM Conexiones WHERE id = 2)
 	DECLARE	@IdSucursal					VARCHAR(3)		=	'WEB'
 	DECLARE	@TipoClienteFactura			VARCHAR(4)		=	'C001'
 	DECLARE	@IdBodega					VARCHAR(5)		=	'BD024'
@@ -42,7 +42,7 @@ BEGIN TRY
 	DECLARE	@IdMotivoProducto			VARCHAR(2)		=	'01'
 	DECLARE @IdMotivoObsequio			VARCHAR(2)		=	'03'
 	DECLARE	@IdMotivoFlete				VARCHAR(2)		=	'01'
-	DECLARE @ListaPrecioProducto		VARCHAR(3)		=	'003'	/*001 Cerrada, 003 abierta*/
+	DECLARE @ListaPrecioProducto		VARCHAR(3)		=	'004'	/*001 Cerrada, 004 abierta*/
 	DECLARE @IdFlete					VARCHAR(20)		=	'1 111 1111 11'
 	DECLARE @UnidadMedidaDefecto		VARCHAR(4)		=	'UND';
 	DECLARE	@UnidadMedidaFlete			VARCHAR(4)		=	'UND'
@@ -184,14 +184,18 @@ BEGIN TRY
 				, 'yyyyMMdd'
 			)						AS	f430_fecha_entrega
 			,@NumDiasEntrega		AS	f430_num_dias_entrega
---			,@order					AS	f430_num_docto_referencia
+			,@order					AS	f430_num_docto_referencia
 			,@order					AS	f430_referencia
 			,@order					AS	f430_notas
 		INTO	#thm_Pedidos
 
 		/*	Movimiento	*/
 		SELECT
-			ROW_NUMBER() OVER (
+			JSON_VALUE(
+				LineItems.value
+				, '$.id'
+			)						AS	id_movimiento
+			,ROW_NUMBER() OVER (
 				ORDER BY (
 					JSON_VALUE(LineItems.value, '$.id')
 				)
@@ -477,11 +481,12 @@ BEGIN TRY
             BEGIN
 				IF OBJECT_ID('tempdb..#thm_line_item_discounts') IS NOT NULL DROP TABLE #thm_line_item_discounts;
 				SELECT
-					ROW_NUMBER() OVER (ORDER BY (JSON_VALUE(LineItems.value, '$.id')))												as f431_nro_registro,
+					m.f431_nro_registro												as f431_nro_registro,
 					convert(money,JSON_VALUE(Discount.value, '$.amount'))/convert(money,JSON_VALUE(LineItems.value, '$.quantity'))	as f432_vlr_uni,
-					convert(money,JSON_VALUE(LineItems.value, '$.price')) - convert(money,JSON_VALUE(Discount.value, '$.amount'))	as item_discount_price
-				INTO #thm_line_item_discounts
-				FROM OPENJSON(@json, '$.line_items') AS LineItems
+					convert(money,JSON_VALUE(LineItems.value, '$.price')) - convert(money,JSON_VALUE(Discount.value, '$.amount'))	as item_discount_price 
+					INTO #thm_line_item_discounts
+				FROM #thm_Movimientos AS m
+				LEFT JOIN OPENJSON(@json, '$.line_items') AS LineItems ON JSON_VALUE(LineItems.value, '$.id') = m.id_movimiento
 				CROSS APPLY OPENJSON(LineItems.value, '$.discount_allocations') AS Discount
 
                 INSERT INTO @tmpDescuento

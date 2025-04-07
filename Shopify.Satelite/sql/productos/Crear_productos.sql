@@ -10,6 +10,7 @@ SELECT TOP 1
 	@conexion   =   cadena_conexion
 	,@bd        =   base_datos 
 FROM conexiones
+WHERE id = 2
  
 EXEC('
 	SELECT *

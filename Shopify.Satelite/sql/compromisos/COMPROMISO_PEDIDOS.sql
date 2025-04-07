@@ -6,15 +6,27 @@ DECLARE @final  TABLE   (
     ,idOrden            VARCHAR(50)
     ,json               VARCHAR(MAX)
 );
-DECLARE @conexion   NVARCHAR(MAX) = (SELECT TOP 1 cadena_conexion FROM Conexiones);
-DECLARE @base_datos NVARCHAR(MAX) = (SELECT TOP 1 base_datos FROM Conexiones);
-DECLARE @tabla      NVARCHAR(MAX) = @base_datos + '.dbo.t430_cm_pv_docto 
-													WHERE 
-														f430_ind_estado     =   3
-														AND 
-                                                        f430_ind_facturado  =   0
-														AND 
-                                                        f430_id_cia         =   1';
+DECLARE @conexion   NVARCHAR(MAX) = (
+    SELECT TOP 1 cadena_conexion 
+    FROM Conexiones 
+    WHERE 
+        id    =   2
+);
+DECLARE @base_datos NVARCHAR(MAX) = (
+    SELECT TOP 1 base_datos 
+    FROM Conexiones 
+    WHERE 
+        id    =   2
+);
+DECLARE @tabla      NVARCHAR(MAX)   =   
+    @base_datos + '.dbo.t430_cm_pv_docto 
+	WHERE
+        f430_ind_estado     =   3
+		AND 
+        f430_ind_facturado  =   0
+		AND 
+        f430_id_cia         =   1
+';
 DECLARE @idDocumento            INT         =   201418;
 DECLARE @descripcionConector    VARCHAR(50) =   'COMPROMISO_PEDIDOS';
 DECLARE @indicaParalelismo      BIT         =   1;
@@ -25,9 +37,11 @@ IF OBJECT_ID('tempdb..##thm_pedidos_a_comprometer') IS NOT NULL DROP TABLE ##thm
 
 /* Crear tabla temporal global dinámicamente    */
 EXEC('
-    SELECT t.*, O.orden_obj 
+    SELECT 
+        t.*
+        , O.orden_obj 
     INTO ##thm_pedidos_a_comprometer 
-    FROM ordenes o 
+    FROM ordenes    AS  o 
     INNER JOIN OPENROWSET(
         ''SQLNCLI'', 
         ''' + @conexion + ''', 
@@ -36,14 +50,23 @@ EXEC('
 			,f430_referencia
 			,f430_rowid 
 		FROM ' + @tabla + '''
-    ) AS t ON o.id_orden = t.f430_referencia
+    )   AS  t   ON  o.id_orden  =   t.f430_referencia
     WHERE 
-		o.id_estado = 3 
+		o.id_estado =   3 
 		AND 
-		o.intentos <= 3
-		--AND 
-		--(id_orden = ''#30432'' OR id_orden = ''#30433'' OR id_orden = ''#30434'' OR id_orden = ''#30435'')
-		--id_orden = ''#30444''
+		o.intentos  <=  3
+/*      AND 
+        (
+            id_orden    =   ''#30432'' 
+            OR 
+            id_orden    =   ''#30433'' 
+            OR 
+            id_orden    =   ''#30434'' 
+            OR
+            id_orden    =   ''#30435''
+        )
+		id_orden    =   ''#30444''
+*/
 ');
  
 DECLARE @sql NVARCHAR(MAX);
