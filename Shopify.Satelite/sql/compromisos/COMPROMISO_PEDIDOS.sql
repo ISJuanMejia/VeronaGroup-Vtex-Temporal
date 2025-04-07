@@ -30,10 +30,27 @@ DECLARE @tabla      NVARCHAR(MAX)   =
 DECLARE @idDocumento            INT         =   201418;
 DECLARE @descripcionConector    VARCHAR(50) =   'COMPROMISO_PEDIDOS';
 DECLARE @indicaParalelismo      BIT         =   1;
-DECLARE @IdFlete				NVARCHAR(3)	=   '1 111 1111 11';
+DECLARE @IdFlete				NVARCHAR(20)	=   '1 111 1111 11';
 DECLARE @IdBodega               VARCHAR(5)  =   'BD024';
  
 IF OBJECT_ID('tempdb..##thm_pedidos_a_comprometer') IS NOT NULL DROP TABLE ##thm_pedidos_a_comprometer;
+IF OBJECT_ID('tempdb..##thm_UnidadItemsPorComprometer') IS NOT NULL DROP TABLE ##thm_UnidadItemsPorComprometer;
+
+EXEC('
+	SELECT DISTINCT 
+		f121_id_barras_principal
+		, f122_id_unidad 
+	INTO ##thm_UnidadItemsPorComprometer
+	FROM OPENROWSET(
+		''SQLNCLI''
+		, ''' + @conexion + '''
+		, ''
+			SELECT *
+			FROM '+@base_datos+'.dbo.t121_mc_items_extensiones
+			LEFT JOIN '+@base_datos+'.dbo.t122_mc_items_unidades ON f121_rowid_item = f122_rowid_item
+        ''
+	)'
+)
 
 /* Crear tabla temporal global dinámicamente    */
 EXEC('
@@ -81,7 +98,7 @@ SET @sql = '
         ,(
             SELECT
                 [Compromisos] = (
-                    SELECT
+                    SELECT DISTINCT
                         PAC.f430_consec_docto						    AS  f430_consec_docto
                         ,m.f120_id									    AS	f431_id_item
                         ,ISNULL(TRIM(m.f121_id_ext1_detalle), '''')     AS	f431_id_ext1_detalle
@@ -110,20 +127,10 @@ SET @sql = '
                         )   AS  m   ON  m.f431_rowid_pv_docto   =   PAC.f430_rowid 
                                         AND (
                                             m.f121_id_barras_principal  =   v.sku_erp 
-                                            --OR
-                                            --m.f120_id                   =   ''' + @IdFlete + '''
+                                            OR
+                                            m.f121_id_barras_principal  =   ''' + @IdFlete + '''
                                         )
-                        INNER JOIN   OPENROWSET(
-					        ''SQLNCLI''
-                            ,''' + @conexion + '''
-                            ,''
-                                SELECT
-                                    f121_id_barras_principal
-			                        ,f122_id_unidad
-			                    FROM    '+@base_datos+'.dbo.t121_mc_items_extensiones
-			                    LEFT JOIN   '+@base_datos+'.dbo.t122_mc_items_unidades    ON  f121_rowid_item   =   f122_rowid_item
-                            ''
-                        )   AS  ie  ON ie.f121_id_barras_principal  =   v.sku_erp
+                        INNER JOIN  ##thm_UnidadItemsPorComprometer AS  uipc    ON  uipc.f121_id_barras_principal  =   m.f121_id_barras_principal
                     FOR JSON PATH
                 )
                 FOR JSON PATH
@@ -138,5 +145,6 @@ EXEC sp_executesql @sql;
  
 /*  Limpiar tablas temporales   */
 IF OBJECT_ID('tempdb..##thm_pedidos_a_comprometer')     IS NOT NULL DROP TABLE ##thm_pedidos_a_comprometer;
+IF OBJECT_ID('tempdb..##thm_UnidadItemsPorComprometer') IS NOT NULL DROP TABLE ##thm_UnidadItemsPorComprometer;
 
 SELECT * FROM @final;

@@ -2,8 +2,10 @@
 DECLARE @json               NVARCHAR(MAX);
 DECLARE @conexion           VARCHAR(200)
 DECLARE @bd                 VARCHAR(200)
-DECLARE @IdBodegaERP        VARCHAR(5)	    =	'BD024';
-DECLARE @IdBodegaShopify    VARCHAR(20)     =   '';
+DECLARE @IdBodegaERP_1      VARCHAR(5)	=	'BD024';
+DECLARE @IdBodegaERP_2      VARCHAR(5)	=	'BD027';
+DECLARE @IdBodegaShopify_1  VARCHAR(20) =   '78007632091';
+DECLARE @IdBodegaShopify_2  VARCHAR(20) =   '81639637211';
 
 BEGIN TRY
     SELECT TOP 1 
@@ -44,7 +46,11 @@ BEGIN TRY
                 WHERE
                     v121_id_barras_principal    IS NOT NULL
                     AND
-                    f150_id =   ''''' + @IdBodegaERP + ''''' 
+                    (
+                        f150_id =   ''''' + @IdBodegaERP_1 + '''''
+                        OR
+                        f150_id =   ''''' + @IdBodegaERP_2 + '''''
+                    ) 
             ''
         )   AS  a'
 	);
@@ -54,15 +60,21 @@ BEGIN TRY
 		JSON_VALUE(variante_obj, '$.inventory_item_id')	AS	inventory_item_id
 		,JSON_VALUE(variante_obj, '$.barcode')			AS	barcode
 		,inv.cantidad
-		,@IdBodegaShopify								AS	id_location
+		,CASE
+            WHEN inv.bodega = @IdBodegaERP_1 THEN @IdBodegaShopify_1
+            WHEN inv.bodega = @IdBodegaERP_2 THEN @IdBodegaShopify_2
+        END								                AS	id_location
 --      ,i.locacion										AS	id_location
-		,@IdBodegaERP									AS	bodega
+		,inv.bodega									    AS	bodega
 		,JSON_VALUE(variante_obj, '$.id')				AS	id_variante
 		,(
 			JSON_QUERY(
 				(
 					SELECT
-						@IdBodegaShopify									AS location_id
+						CASE
+                            WHEN inv.bodega = @IdBodegaERP_1 THEN @IdBodegaShopify_1
+                            WHEN inv.bodega = @IdBodegaERP_2 THEN @IdBodegaShopify_2
+                        END									                AS location_id
 --                      ,i.locacion											AS	location_id
 						,JSON_VALUE(variante_obj, '$.inventory_item_id')	AS	inventory_item_id
 						,inv.cantidad										AS	available
@@ -76,7 +88,11 @@ BEGIN TRY
 	--INNER JOIN inventario_bodega_ecommerce i	ON	i.inventory_item_id	=	JSON_VALUE(variante_obj, '$.inventory_item_id')
 	INNER JOIN ##thm_Inventariosiesa inv			ON	inv.codigo_barras	=	JSON_VALUE(variante_obj, '$.barcode') 
                                                         AND 
-                                                        inv.bodega          =   @IdBodegaERP
+                                                        (
+                                                            inv.bodega          =   @IdBodegaERP_1
+                                                            OR
+                                                            inv.bodega          =   @IdBodegaERP_2
+                                                        )
 
 	SELECT * FROM #thm_TmpVariantes
 END TRY

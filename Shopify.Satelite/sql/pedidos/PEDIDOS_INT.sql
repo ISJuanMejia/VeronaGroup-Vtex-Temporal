@@ -409,7 +409,7 @@ BEGIN TRY
 		SELECT
 			JSON_VALUE(
 				sl.value
-				, '$.discount_allocations[0].amount'
+				, '$.price'
 			)	AS	amount
 		INTO #thm_Shipping_Lines
 		FROM OPENJSON(@json,'$.shipping_lines')	AS	sl
@@ -428,7 +428,8 @@ BEGIN TRY
 		BEGIN
 			INSERT INTO	#thm_Movimientos
 			SELECT
-				0					    AS	f431_nro_registro
+				0						AS	id_movimiento
+				,0					    AS	f431_nro_registro
 				,@IdFlete			    AS	f431_codigo_barras
 				,@IdBodega			    AS	f431_id_bodega
 				,@IdMotivoFlete		    AS	f431_id_motivo
