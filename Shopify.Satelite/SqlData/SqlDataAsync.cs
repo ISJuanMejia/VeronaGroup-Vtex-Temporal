@@ -6,7 +6,7 @@ namespace Shopify.Satelite.SqlData
 {
     public class SqlDataAsync
     {
-        public async Task<string> ExecuteQueryAsync(string query, string connectionString)
+        public async Task<List<string>> ExecuteQueryAsync(string query, string connectionString)
         {
             try
             {
@@ -22,19 +22,21 @@ namespace Shopify.Satelite.SqlData
 
                 using var reader = await command.ExecuteReaderAsync();
 
-                // Leer la primera fila y obtener la columna como string
-                if (await reader.ReadAsync())
+                var result = new List<string>();
+
+                // Iterar sobre todas las filas y agregar cada columna al resultado
+                while (await reader.ReadAsync())
                 {
-                    return await reader.GetFieldValueAsync<string>(0);
+                    result.Add(await reader.GetFieldValueAsync<string>(0));
                 }
+
+                return result;
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"Error ejecutando el query: {ex.Message}");
                 throw;
             }
-
-            return string.Empty;
         }
         public async Task<bool> ExecuteNonQueryAsync(string query, string connectionString)
         {

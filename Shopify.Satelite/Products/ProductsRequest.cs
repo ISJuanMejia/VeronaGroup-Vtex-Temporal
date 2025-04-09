@@ -308,12 +308,10 @@ namespace Shopify.Satelite.Products
             try
             {
                 var conexion = unitOfWork.GetConnectionString();
-                var json = await _execSqlData.GetQueryTextAsync(conexion, argumento);
+                var erpProducts = await _execSqlData.GetQueryTextAsync(conexion, argumento);
                 List<Productos> productsList = new();
                 List<string> productsListError = new();
                 List<Variantes> variantsList = new();
-                using var jsonDocument = JsonDocument.Parse(json);
-                var erpProducts = jsonDocument.RootElement.EnumerateArray();
 
                 if (erpProducts.Any())
                 {
@@ -329,8 +327,7 @@ namespace Shopify.Satelite.Products
                             try
                             {
                                 //var idt = product.GetProperty("title").GetString();
-                                var productJson = product.GetRawText();
-                                var response = await api.AddProductAsync(productJson);
+                                var response = await api.AddProductAsync(product);
                                 if (response.Item1 == "Ok")
                                 {
                                     var jsonObject = JsonNode.Parse(response.Item2);
@@ -340,32 +337,32 @@ namespace Shopify.Satelite.Products
                                     var jsonProduct = productObj?.ToJsonString();
                                     //string concatenatedSkus = string.Join(", ", variants.Select(variant => variant["sku"].ToString()));
 
-                                    variantsList.AddRange(product.GetProperty("variants").EnumerateArray()
-                                         .Select(variant =>
-                                         {
-                                             return new Variantes
-                                             {
-                                                 id_variante = variant.GetProperty("id").GetInt64(),
-                                                 id_producto = variant.GetProperty("product_id").GetInt64(),
-                                                 sku_erp = variant.GetProperty("barcode").GetString() ?? variant.GetProperty("sku").GetString(),
-                                                 variante_obj = variant.ToString(),
-                                             };
-                                         }));
-                                    var savedProduct = new Productos
-                                    {
-                                        id_tienda = 1,
-                                        fecha_sincronizacion = DateTime.Now,
-                                        //sku = concatenatedSkus,
-                                        id_producto = id,
-                                        producto_obj = jsonProduct,
-                                        sincronizado = true
-                                    };
-                                    productsList.Add(savedProduct);
+                                    // variantsList.AddRange(product.GetProperty("variants").EnumerateArray()
+                                    //      .Select(variant =>
+                                    //      {
+                                    //          return new Variantes
+                                    //          {
+                                    //              id_variante = variant.GetProperty("id").GetInt64(),
+                                    //              id_producto = variant.GetProperty("product_id").GetInt64(),
+                                    //              sku_erp = variant.GetProperty("barcode").GetString() ?? variant.GetProperty("sku").GetString(),
+                                    //              variante_obj = variant.ToString(),
+                                    //          };
+                                    //      }));
+                                    // var savedProduct = new Productos
+                                    // {
+                                    //     id_tienda = 1,
+                                    //     fecha_sincronizacion = DateTime.Now,
+                                    //     //sku = concatenatedSkus,
+                                    //     id_producto = id,
+                                    //     producto_obj = jsonProduct,
+                                    //     sincronizado = true
+                                    // };
+                                    // productsList.Add(savedProduct);
                                 }
                                 else
                                 {
-                                    var id = product.GetProperty("id").GetString();
-                                    productsListError.Add(id);
+                                    // var id = product.GetProperty("id").GetString();
+                                    // productsListError.Add(id);
                                     AgregarTransaccionLog($"Excepción al crear productos, error: {response.Item2}", fechaInicioProceso, false);
                                 }
                             }
