@@ -32,7 +32,8 @@ DECLARE @thm_t125_productos TABLE (
 );
 
 DECLARE @thm_t126_productos TABLE (
-    f126_rowid_item_ext             VARCHAR(10)
+    f126_rowid_item                 VARCHAR(10)
+    ,f126_rowid_item_ext            VARCHAR(10)
     ,f126_precio                    DECIMAL(18, 2)
     ,f126_fecha_ts_actualizacion    DATETIME
 );
@@ -48,6 +49,7 @@ DECLARE @IdListaPrecio         	VARCHAR(3) 		=   '001'
 DECLARE @TipoExtension1         VARCHAR(5)  	=   'Color'
 DECLARE @TipoExtension2         VARCHAR(5)  	=   'Talla'
 DECLARE @IdCriterioMayor        VARCHAR(4)		=   '0001'
+DECLARE @InventoryManagement    NVARCHAR(10)	=	'shopify'
  
 SELECT TOP 1 
 	@conexion   =   cadena_conexion
@@ -191,10 +193,11 @@ EXEC('
 
 /*	t126	-	Lista de precios	*/
 
-INSERT INTO @thm_t126_productos (f126_rowid_item_ext, f126_precio, f126_fecha_ts_actualizacion)
+INSERT INTO @thm_t126_productos (f126_rowid_item, f126_rowid_item_ext, f126_precio, f126_fecha_ts_actualizacion)
 EXEC('
 	SELECT DISTINCT
-		f126_rowid_item_ext
+		f126_rowid_item
+        ,f126_rowid_item_ext
 		,f126_precio
 		,f126_fecha_ts_actualizacion
 	FROM OPENROWSET(
@@ -203,7 +206,8 @@ EXEC('
  		,
 		''
 			SELECT DISTINCT
-				f126_rowid_item_ext
+				f126_rowid_item
+                ,f126_rowid_item_ext
 				,f126_precio
 				,f126_fecha_ts_actualizacion
 			FROM	' + @bd + '.dbo.t126_mc_items_precios
@@ -213,7 +217,7 @@ EXEC('
 	)
 ')
 
-SELECT 
+SELECT
     JSON_QUERY((
         SELECT
             t120.f120_descripcion		AS	[product.title],
@@ -240,16 +244,24 @@ SELECT
                             f126_precio
                         FROM @thm_t126_productos
                         WHERE 
-                            f126_rowid_item_ext = f121_rowid
+                            (   
+                                f126_rowid_item =   f120_rowid
+                                OR
+                                f126_rowid_item_ext = f121_rowid
+                            )
                             AND 
                             f126_fecha_ts_actualizacion = (
                                 SELECT MAX(f126_fecha_ts_actualizacion)
                                 FROM @thm_t126_productos
-                                WHERE f126_rowid_item_ext = f121_rowid
+                                WHERE 
+                                f126_rowid_item =   f120_rowid
+                                OR
+                                f126_rowid_item_ext = f121_rowid
                             )
                     )											AS	[price],
                     t121_variantes.f121_id_barras_principal	AS	[sku],
-                    t121_variantes.f121_id_barras_principal	AS	[barcode]
+                    t121_variantes.f121_id_barras_principal	AS	[barcode],
+                    @InventoryManagement            AS	[inventory_management]
                 FROM @thm_t121_productos	AS	t121_variantes
                     INNER JOIN	@thm_t119_productos	AS	t119	ON
                         t119.f119_id	=	t121_variantes.f121_id_ext2_detalle
@@ -260,7 +272,11 @@ SELECT
                         AND
                         t117.f117_id_cia	=	t121_variantes.f121_id_cia
                     LEFT JOIN @thm_t126_productos	AS	t126		ON
-                        t126.f126_rowid_item_ext	=	t121_variantes.f121_rowid
+                        (
+                            t126.f126_rowid_item	=	t120.f120_rowid
+                            OR
+                            t126.f126_rowid_item_ext = t121_variantes.f121_rowid
+                        )
                     LEFT JOIN variantes	AS	v	ON
                         v.sku_erp = t121_variantes.f121_id_barras_principal
                 WHERE
@@ -325,7 +341,7 @@ SELECT
         FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
     )) AS ProductJSON
 FROM @thm_t120_productos AS t120
-WHERE 
+WHERE
     EXISTS (
 		SELECT *
         FROM @thm_t121_productos	AS	t121_variantes
@@ -338,7 +354,9 @@ WHERE
                 AND
                 t117.f117_id_cia	=	t121_variantes.f121_id_cia
             LEFT JOIN @thm_t126_productos	AS	t126		ON
-                t126.f126_rowid_item_ext	=	t121_variantes.f121_rowid
+                t126.f126_rowid_item	=	t120.f120_rowid
+                OR
+                t126.f126_rowid_item_ext = t121_variantes.f121_rowid
             LEFT JOIN variantes	AS	v	ON
                 v.sku_erp = t121_variantes.f121_id_barras_principal
 		WHERE
@@ -392,4 +410,10 @@ WHERE
                         AND 
                         TRIM(f117_descripcion) != 'NO APLICA'
                     )
+    )
+    AND
+    EXISTS (
+        SELECT * 
+        FROM @thm_t125_productos AS t125
+        WHERE t125.f125_rowid_item = f120_rowid
     );

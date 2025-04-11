@@ -54,6 +54,7 @@ namespace Shopify.Satelite.Products
                 //Error.Append(ex.Message);
             }
         }
+
         public async Task InventoryRequest(UnitOfWork unitOfWork)
         {
             try
@@ -119,60 +120,77 @@ namespace Shopify.Satelite.Products
             try
             {
                 var connectionString = unitOfWork.GetConnectionString();
-                var interfaceQueries = GetOflineInterfaceConfig(argumento);
+                var query = GetOflineInterfaceConfig(argumento).FirstOrDefault()?.query;
 
-                if (!interfaceQueries.Any()) return;
+                if (string.IsNullOrEmpty(query)) return;
 
-                foreach (var query in interfaceQueries)
+                // Obtén los datos de la consulta
+                var dataTable = await _execSqlData.GetQueryDTAsync(query, connectionString);
+
+                if (dataTable.Rows.Count == 0) return;
+
+                // Convierte los datos a una lista de objetos
+                var inventoryItems = dataTable.AsEnumerable().Select(row => new
                 {
-                    var dataTable = await _execSqlData.GetQueryDTAsync(query.query, connectionString);
+                    id_variante = row.Field<string>("id_variante") ?? string.Empty,
+                    bodega = row.Field<string>("bodega") ?? string.Empty,
+                    inventario_obj = row.Field<string>("inventario_obj") ?? string.Empty,
+                    sku_erp = row.Field<string>("barcode") ?? string.Empty
+                }).ToList();
 
-                    if (dataTable.Rows.Count == 0) continue;
+                // Carga todos los inventarios existentes en memoria
+                var existingInventories = await unitOfWork.inventarios
+                    .WhereAsync(x => inventoryItems.Select(i => i.id_variante).Contains(x.id_variante));
 
-                    var inventoryItems = dataTable.AsEnumerable().Select(row => new
+                var newInventories = new List<Inventarios>();
+                var updatedInventories = new List<Inventarios>();
+
+                // Procesa los datos
+                foreach (var item in inventoryItems)
+                {
+                    var inventory = existingInventories.FirstOrDefault(x => x.id_variante == item.id_variante && x.bodega == item.bodega);
+
+                    if (inventory == null)
                     {
-                        id_variante = row.Field<string>("id_variante") ?? string.Empty,
-                        bodega = row.Field<string>("bodega") ?? string.Empty,
-                        inventario_obj = row.Field<string>("inventario_obj") ?? string.Empty,
-                        sku_erp = row.Field<string>("barcode") ?? string.Empty
-                    }).ToList();
-
-                    foreach (var item in inventoryItems)
+                        // Nuevo inventario
+                        newInventories.Add(new Inventarios
+                        {
+                            bodega = item.bodega,
+                            id_variante = item.id_variante,
+                            inventario_obj = item.inventario_obj,
+                            sku_erp = item.sku_erp
+                        });
+                    }
+                    else
                     {
-                        var inventory = await unitOfWork.inventarios.FirstOrDefaultAsync(x => x.id_variante == item.id_variante);
-
-                        if (inventory == null)
+                        // Actualiza si hay cambios
+                        if (inventory.sku_erp != item.sku_erp ||
+                            inventory.bodega != item.bodega ||
+                            inventory.inventario_obj != item.inventario_obj)
                         {
-                            var newInventoryItem = new Inventarios
-                            {
-                                bodega = item.bodega,
-                                id_variante = item.id_variante,
-                                inventario_obj = item.inventario_obj,
-                                sku_erp = item.sku_erp
-                            };
-                            await unitOfWork.inventarios.AddAsync(newInventoryItem);
-                            await unitOfWork.SaveChangesAsync();
-                        }
-                        else
-                        {
-                            if (
-                                inventory.sku_erp != item.sku_erp || 
-                                inventory.bodega != item.bodega || 
-                                inventory.inventario_obj != item.inventario_obj
-                            )
-                            {
-                                inventory.sku_erp = item.sku_erp;
-                                inventory.bodega = item.bodega;
-                                inventory.inventario_obj = item.inventario_obj;
-                                inventory.sincronizado = false;
-                                inventory.fecha_sincronizacion = null;
+                            inventory.sku_erp = item.sku_erp;
+                            inventory.bodega = item.bodega;
+                            inventory.inventario_obj = item.inventario_obj;
+                            inventory.sincronizado = false;
+                            inventory.fecha_sincronizacion = null;
 
-                                await unitOfWork.inventarios.UpdateAsync(inventory);
-                                await unitOfWork.SaveChangesAsync();
-                            }
+                            updatedInventories.Add(inventory);
                         }
                     }
                 }
+
+                // Inserta y actualiza en lote
+                if (newInventories.Any())
+                {
+                    await unitOfWork.inventarios.AddRangeAsync(newInventories);
+                }
+
+                if (updatedInventories.Any())
+                {
+                    await unitOfWork.inventarios.UpdateRangeAsync(updatedInventories);
+                }
+
+                await unitOfWork.SaveChangesAsync();
             }
             catch (Exception ex)
             {
@@ -310,8 +328,8 @@ namespace Shopify.Satelite.Products
                 var conexion = unitOfWork.GetConnectionString();
                 var erpProducts = await _execSqlData.GetQueryTextAsync(conexion, argumento);
                 List<Productos> productsList = new();
-                List<string> productsListError = new();
                 List<Variantes> variantsList = new();
+                List<string> productsListError = new();
 
                 if (erpProducts.Any())
                 {
@@ -320,54 +338,53 @@ namespace Shopify.Satelite.Products
                     {
                         MaxDegreeOfParallelism = 10
                     };
+
                     Parallel.ForEach(erpProducts, options, product =>
                     {
                         tasks.Add(Task.Run(async () =>
                         {
                             try
                             {
-                                //var idt = product.GetProperty("title").GetString();
+                                // Llama a la API para crear el producto en Shopify
                                 var response = await api.AddProductAsync(product);
+
                                 if (response.Item1 == "Ok")
                                 {
-                                    var jsonObject = JsonNode.Parse(response.Item2);
-                                    var productObj = jsonObject?["product"];
-                                    var variants = jsonObject?["product"]?["variants"]?.AsArray();
-                                    var id = Int64.Parse(productObj?["id"]?.ToString()!);
-                                    var jsonProduct = productObj?.ToJsonString();
-                                    //string concatenatedSkus = string.Join(", ", variants.Select(variant => variant["sku"].ToString()));
+                                    // Si el producto se creó correctamente, agrega a las listas
+                                    var createdProduct = JsonDocument.Parse(response.Item2).RootElement;
 
-                                    // variantsList.AddRange(product.GetProperty("variants").EnumerateArray()
-                                    //      .Select(variant =>
-                                    //      {
-                                    //          return new Variantes
-                                    //          {
-                                    //              id_variante = variant.GetProperty("id").GetInt64(),
-                                    //              id_producto = variant.GetProperty("product_id").GetInt64(),
-                                    //              sku_erp = variant.GetProperty("barcode").GetString() ?? variant.GetProperty("sku").GetString(),
-                                    //              variante_obj = variant.ToString(),
-                                    //          };
-                                    //      }));
-                                    // var savedProduct = new Productos
-                                    // {
-                                    //     id_tienda = 1,
-                                    //     fecha_sincronizacion = DateTime.Now,
-                                    //     //sku = concatenatedSkus,
-                                    //     id_producto = id,
-                                    //     producto_obj = jsonProduct,
-                                    //     sincronizado = true
-                                    // };
-                                    // productsList.Add(savedProduct);
+                                    // Agrega el producto a la lista de productos
+                                    productsList.Add(new Productos
+                                    {
+                                        id_producto = createdProduct.GetProperty("id").GetInt64(),
+                                        id_tienda = 1, // Ajusta según sea necesario
+                                        fecha_sincronizacion = DateTime.Now,
+                                        producto_obj = response.Item2,
+                                        sincronizado = true
+                                    });
+
+                                    // Agrega las variantes del producto a la lista de variantes
+                                    foreach (var variant in createdProduct.GetProperty("variants").EnumerateArray())
+                                    {
+                                        variantsList.Add(new Variantes
+                                        {
+                                            id_variante = variant.GetProperty("id").GetInt64(),
+                                            id_producto = createdProduct.GetProperty("id").GetInt64(),
+                                            sku_erp = variant.GetProperty("barcode").GetString() ?? variant.GetProperty("sku").GetString(),
+                                            variante_obj = variant.ToString()
+                                        });
+                                    }
                                 }
                                 else
                                 {
-                                    // var id = product.GetProperty("id").GetString();
-                                    // productsListError.Add(id);
+                                    // Si hubo un error, registra el producto en la lista de errores
+                                    productsListError.Add(product.ToString());
                                     AgregarTransaccionLog($"Excepción al crear productos, error: {response.Item2}", fechaInicioProceso, false);
                                 }
                             }
                             catch (Exception ex)
                             {
+                                productsListError.Add(product.ToString());
                                 AgregarTransaccionLog($"Excepción al crear productos, error: {ex.Message}", fechaInicioProceso, false);
                             }
                         }));
@@ -375,23 +392,29 @@ namespace Shopify.Satelite.Products
 
                     await Task.WhenAll(tasks);
 
+                    // Guarda los productos y variantes en la base de datos
                     if (productsList.Any())
                     {
                         await unitOfWork.productos.AddRangeAsync(productsList);
-
                     }
-                    if (variantsList is { })
+
+                    if (variantsList.Any())
                     {
                         await unitOfWork.variantes.AddRangeAsync(variantsList);
                     }
+
                     await unitOfWork.SaveChangesAsync();
 
+                    // Registra el resultado de la transacción
                     if (erpProducts.Count() == productsList.Count())
-                        AgregarTransaccionLog($"La transaccion termino correctamente.", fechaInicioProceso, true);
+                    {
+                        AgregarTransaccionLog($"La transacción terminó correctamente.", fechaInicioProceso, true);
+                    }
                     else
-                        AgregarTransaccionLog($"La transaccion termino con errores, id: {string.Join(",", productsListError)}", fechaInicioProceso, false);
+                    {
+                        AgregarTransaccionLog($"La transacción terminó con errores, id: {string.Join(",", productsListError)}", fechaInicioProceso, false);
+                    }
                 }
-
             }
             catch (Exception ex)
             {
