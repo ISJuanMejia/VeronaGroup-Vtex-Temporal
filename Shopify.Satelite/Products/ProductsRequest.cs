@@ -327,9 +327,8 @@ namespace Shopify.Satelite.Products
             {
                 var conexion = unitOfWork.GetConnectionString();
                 var erpProducts = await _execSqlData.GetQueryTextAsync(conexion, argumento);
-                List<Productos> productsList = new();
-                List<Variantes> variantsList = new();
-                List<string> productsListError = new();
+                List<string> productsCreated = new();
+                List<string> productsNotCreated = new();
 
                 if (erpProducts.Any())
                 {
@@ -350,75 +349,45 @@ namespace Shopify.Satelite.Products
 
                                 if (response.Item1 == "Ok")
                                 {
-                                    // Si el producto se creó correctamente, agrega a las listas
-                                    var createdProduct = JsonDocument.Parse(response.Item2).RootElement;
-
-                                    // Agrega el producto a la lista de productos
-                                    productsList.Add(new Productos
-                                    {
-                                        id_producto = createdProduct.GetProperty("id").GetInt64(),
-                                        id_tienda = 1, // Ajusta según sea necesario
-                                        fecha_sincronizacion = DateTime.Now,
-                                        producto_obj = response.Item2,
-                                        sincronizado = true
-                                    });
-
-                                    // Agrega las variantes del producto a la lista de variantes
-                                    foreach (var variant in createdProduct.GetProperty("variants").EnumerateArray())
-                                    {
-                                        variantsList.Add(new Variantes
-                                        {
-                                            id_variante = variant.GetProperty("id").GetInt64(),
-                                            id_producto = createdProduct.GetProperty("id").GetInt64(),
-                                            sku_erp = variant.GetProperty("barcode").GetString() ?? variant.GetProperty("sku").GetString(),
-                                            variante_obj = variant.ToString()
-                                        });
-                                    }
+                                    // Si el producto se creó correctamente, registra en la lista de productos creados
+                                    productsCreated.Add(product.ToString());
+                                    AgregarTransaccionLog($"Producto creado correctamente: {product}", fechaInicioProceso, true);
                                 }
                                 else
                                 {
-                                    // Si hubo un error, registra el producto en la lista de errores
-                                    productsListError.Add(product.ToString());
-                                    AgregarTransaccionLog($"Excepción al crear productos, error: {response.Item2}", fechaInicioProceso, false);
+                                    // Si hubo un error, registra en la lista de productos no creados
+                                    productsNotCreated.Add(product.ToString());
+                                    AgregarTransaccionLog($"Error al crear producto: {response.Item2}", fechaInicioProceso, false);
                                 }
                             }
                             catch (Exception ex)
                             {
-                                productsListError.Add(product.ToString());
-                                AgregarTransaccionLog($"Excepción al crear productos, error: {ex.Message}", fechaInicioProceso, false);
+                                // Registra el producto en la lista de productos no creados en caso de excepción
+                                productsNotCreated.Add(product.ToString());
+                                AgregarTransaccionLog($"Excepción al crear producto: {ex.Message}", fechaInicioProceso, false);
                             }
                         }));
                     });
 
                     await Task.WhenAll(tasks);
 
-                    // Guarda los productos y variantes en la base de datos
-                    if (productsList.Any())
+                    // Registra un resumen de la operación
+                    if (productsCreated.Count > 0)
                     {
-                        await unitOfWork.productos.AddRangeAsync(productsList);
+                        AgregarTransaccionLog($"Productos creados: {string.Join(", ", productsCreated)}", fechaInicioProceso, true);
+                    }
+                    if (productsNotCreated.Count > 0)
+                    {
+                        AgregarTransaccionLog($"Productos no creados: {string.Join(", ", productsNotCreated)}", fechaInicioProceso, false);
                     }
 
-                    if (variantsList.Any())
-                    {
-                        await unitOfWork.variantes.AddRangeAsync(variantsList);
-                    }
-
-                    await unitOfWork.SaveChangesAsync();
-
-                    // Registra el resultado de la transacción
-                    if (erpProducts.Count() == productsList.Count())
-                    {
-                        AgregarTransaccionLog($"La transacción terminó correctamente.", fechaInicioProceso, true);
-                    }
-                    else
-                    {
-                        AgregarTransaccionLog($"La transacción terminó con errores, id: {string.Join(",", productsListError)}", fechaInicioProceso, false);
-                    }
+                    // Llama al método ProductRequest para guardar o actualizar los productos en la base de datos
+                    await ProductRequest(unitOfWork);
                 }
             }
             catch (Exception ex)
             {
-                AgregarTransaccionLog($"Excepción al crear productos, error: {ex.InnerException?.Message ?? ex.Message}", fechaInicioProceso, false);
+                AgregarTransaccionLog($"Excepción al procesar productos: {ex.InnerException?.Message ?? ex.Message}", fechaInicioProceso, false);
             }
         }
         public async Task SaveProducts(string Products, UnitOfWork uw, bool respuesta = false)
