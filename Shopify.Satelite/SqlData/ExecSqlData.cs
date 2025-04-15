@@ -6,7 +6,7 @@ namespace Shopify.Satelite.SqlData
     public class ExecSqlData : Interfaces
     {
         SqlDataAsync _sql = new();
-        public async Task<string> GetQueryTextAsync(string conexionEcommerce, int id_interface, bool isConexionIntegracion = false)
+        public async Task<List<string>> GetQueryTextAsync(string conexionEcommerce, int id_interface, bool isConexionIntegracion = false)
         {
             if (conexionEcommerce != null)
             {
@@ -20,12 +20,12 @@ namespace Shopify.Satelite.SqlData
                     AgregarTransaccionLog("Interface no encontrada", fechaInicioProceso, false);
                 }
 
-                return string.Empty;
+                return new List<string>();
             }
             else
             {
                 AgregarTransaccionLog("Conexion con encontrada", fechaInicioProceso, false);
-                return string.Empty;
+                return new List<string>();
             }
         }
         public async Task<DataTable> GetQueryDTAsync(string conexionEcommerce, int id_interface, bool isConexionIntegracion = false)

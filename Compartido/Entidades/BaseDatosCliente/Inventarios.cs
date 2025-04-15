@@ -7,7 +7,7 @@ namespace Compartido.Entidades.BaseDatosCliente
     {
         [Key]
         public int id { get; set; }
-        public int id_variante { get; set; }
+        public string? id_variante { get; set; }
         [MaxLength(20)]
         public string? bodega { get; set; }
         public string? sku_erp { get; set; }

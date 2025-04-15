@@ -54,6 +54,7 @@ namespace Shopify.Satelite.Products
                 //Error.Append(ex.Message);
             }
         }
+
         public async Task InventoryRequest(UnitOfWork unitOfWork)
         {
             try
@@ -119,60 +120,77 @@ namespace Shopify.Satelite.Products
             try
             {
                 var connectionString = unitOfWork.GetConnectionString();
-                var interfaceQueries = GetOflineInterfaceConfig(argumento);
+                var query = GetOflineInterfaceConfig(argumento).FirstOrDefault()?.query;
 
-                if (!interfaceQueries.Any()) return;
+                if (string.IsNullOrEmpty(query)) return;
 
-                foreach (var query in interfaceQueries)
+                // Obtén los datos de la consulta
+                var dataTable = await _execSqlData.GetQueryDTAsync(query, connectionString);
+
+                if (dataTable.Rows.Count == 0) return;
+
+                // Convierte los datos a una lista de objetos
+                var inventoryItems = dataTable.AsEnumerable().Select(row => new
                 {
-                    var dataTable = await _execSqlData.GetQueryDTAsync(query.query, connectionString);
+                    id_variante = row.Field<string>("id_variante") ?? string.Empty,
+                    bodega = row.Field<string>("bodega") ?? string.Empty,
+                    inventario_obj = row.Field<string>("inventario_obj") ?? string.Empty,
+                    sku_erp = row.Field<string>("barcode") ?? string.Empty
+                }).ToList();
 
-                    if (dataTable.Rows.Count == 0) continue;
+                // Carga todos los inventarios existentes en memoria
+                var existingInventories = await unitOfWork.inventarios
+                    .WhereAsync(x => inventoryItems.Select(i => i.id_variante).Contains(x.id_variante));
 
-                    var inventoryItems = dataTable.AsEnumerable().Select(row => new
+                var newInventories = new List<Inventarios>();
+                var updatedInventories = new List<Inventarios>();
+
+                // Procesa los datos
+                foreach (var item in inventoryItems)
+                {
+                    var inventory = existingInventories.FirstOrDefault(x => x.id_variante == item.id_variante && x.bodega == item.bodega);
+
+                    if (inventory == null)
                     {
-                        id_variante = row.Field<string>("id_variante") ?? string.Empty,
-                        bodega = row.Field<string>("bodega") ?? string.Empty,
-                        inventario_obj = row.Field<string>("inventario_obj") ?? string.Empty,
-                        sku_erp = row.Field<string>("barcode") ?? string.Empty
-                    }).ToList();
-
-                    foreach (var item in inventoryItems)
+                        // Nuevo inventario
+                        newInventories.Add(new Inventarios
+                        {
+                            bodega = item.bodega,
+                            id_variante = item.id_variante,
+                            inventario_obj = item.inventario_obj,
+                            sku_erp = item.sku_erp
+                        });
+                    }
+                    else
                     {
-                        var inventory = await unitOfWork.inventarios.FirstOrDefaultAsync(x => x.id_variante == int.Parse(item.id_variante));
-
-                        if (inventory == null)
+                        // Actualiza si hay cambios
+                        if (inventory.sku_erp != item.sku_erp ||
+                            inventory.bodega != item.bodega ||
+                            inventory.inventario_obj != item.inventario_obj)
                         {
-                            var newInventoryItem = new Inventarios
-                            {
-                                bodega = item.bodega,
-                                id_variante = int.Parse(item.id_variante),
-                                inventario_obj = item.inventario_obj,
-                                sku_erp = item.sku_erp
-                            };
-                            await unitOfWork.inventarios.AddAsync(newInventoryItem);
-                            await unitOfWork.SaveChangesAsync();
-                        }
-                        else
-                        {
-                            if (
-                                inventory.sku_erp != item.sku_erp || 
-                                inventory.bodega != item.bodega || 
-                                inventory.inventario_obj != item.inventario_obj
-                            )
-                            {
-                                inventory.sku_erp = item.sku_erp;
-                                inventory.bodega = item.bodega;
-                                inventory.inventario_obj = item.inventario_obj;
-                                inventory.sincronizado = false;
-                                inventory.fecha_sincronizacion = null;
+                            inventory.sku_erp = item.sku_erp;
+                            inventory.bodega = item.bodega;
+                            inventory.inventario_obj = item.inventario_obj;
+                            inventory.sincronizado = false;
+                            inventory.fecha_sincronizacion = null;
 
-                                await unitOfWork.inventarios.UpdateAsync(inventory);
-                                await unitOfWork.SaveChangesAsync();
-                            }
+                            updatedInventories.Add(inventory);
                         }
                     }
                 }
+
+                // Inserta y actualiza en lote
+                if (newInventories.Any())
+                {
+                    await unitOfWork.inventarios.AddRangeAsync(newInventories);
+                }
+
+                if (updatedInventories.Any())
+                {
+                    await unitOfWork.inventarios.UpdateRangeAsync(updatedInventories);
+                }
+
+                await unitOfWork.SaveChangesAsync();
             }
             catch (Exception ex)
             {
@@ -262,6 +280,41 @@ namespace Shopify.Satelite.Products
 
         public async Task PriceUpdate(UnitOfWork _unitOfWork)
         {
+            var preciosList = new List<Precios>();
+            var precios = await _unitOfWork.precios.WhereAsync(x => !x.sincronizado);
+
+            foreach (var data in precios)
+            {
+                try
+                {
+                    var response = await api.PutShopifyAsync($"variants/{data.id_variante}.json", data?.precio_obj!);
+                    if (response.IsSuccessStatusCode && data != null)
+                    {
+                        preciosList.Add(data);
+                    }
+                    await Task.Delay(250);
+                }
+                catch (Exception ex)
+                {
+                    AgregarTransaccionLog($"Excepción al actualizar el precio, error: {ex.Message}", fechaInicioProceso, false);
+                }
+            }
+
+            if (preciosList.Any())
+            {
+                preciosList.ForEach(x =>
+                {
+                    x.sincronizado = true;
+                    x.fecha_sincronizacion = DateTime.Now.ToLocalTime();
+                });
+
+                await _unitOfWork.precios.UpdateRangeAsync(preciosList);
+                await _unitOfWork.SaveChangesAsync();
+            }
+        }
+
+        public async Task ParallelPriceUpdate(UnitOfWork _unitOfWork)
+        {
             List<Precios> preciosList = new();
             var inventario = await _unitOfWork.precios.WhereAsync(x => !x.sincronizado);
 
@@ -308,12 +361,9 @@ namespace Shopify.Satelite.Products
             try
             {
                 var conexion = unitOfWork.GetConnectionString();
-                var json = await _execSqlData.GetQueryTextAsync(conexion, argumento);
-                List<Productos> productsList = new();
-                List<string> productsListError = new();
-                List<Variantes> variantsList = new();
-                using var jsonDocument = JsonDocument.Parse(json);
-                var erpProducts = jsonDocument.RootElement.EnumerateArray();
+                var erpProducts = await _execSqlData.GetQueryTextAsync(conexion, argumento);
+                List<string> productsCreated = new();
+                List<string> productsNotCreated = new();
 
                 if (erpProducts.Any())
                 {
@@ -322,83 +372,57 @@ namespace Shopify.Satelite.Products
                     {
                         MaxDegreeOfParallelism = 10
                     };
+
                     Parallel.ForEach(erpProducts, options, product =>
                     {
                         tasks.Add(Task.Run(async () =>
                         {
                             try
                             {
-                                //var idt = product.GetProperty("title").GetString();
-                                var productJson = product.GetRawText();
-                                var response = await api.AddProductAsync(productJson);
+                                // Llama a la API para crear el producto en Shopify
+                                var response = await api.AddProductAsync(product);
+
                                 if (response.Item1 == "Ok")
                                 {
-                                    var jsonObject = JsonNode.Parse(response.Item2);
-                                    var productObj = jsonObject?["product"];
-                                    var variants = jsonObject?["product"]?["variants"]?.AsArray();
-                                    var id = Int64.Parse(productObj?["id"]?.ToString()!);
-                                    var jsonProduct = productObj?.ToJsonString();
-                                    //string concatenatedSkus = string.Join(", ", variants.Select(variant => variant["sku"].ToString()));
-
-                                    variantsList.AddRange(product.GetProperty("variants").EnumerateArray()
-                                         .Select(variant =>
-                                         {
-                                             return new Variantes
-                                             {
-                                                 id_variante = variant.GetProperty("id").GetInt64(),
-                                                 id_producto = variant.GetProperty("product_id").GetInt64(),
-                                                 sku_erp = variant.GetProperty("barcode").GetString() ?? variant.GetProperty("sku").GetString(),
-                                                 variante_obj = variant.ToString(),
-                                             };
-                                         }));
-                                    var savedProduct = new Productos
-                                    {
-                                        id_tienda = 1,
-                                        fecha_sincronizacion = DateTime.Now,
-                                        //sku = concatenatedSkus,
-                                        id_producto = id,
-                                        producto_obj = jsonProduct,
-                                        sincronizado = true
-                                    };
-                                    productsList.Add(savedProduct);
+                                    // Si el producto se creó correctamente, registra en la lista de productos creados
+                                    productsCreated.Add(product.ToString());
+                                    AgregarTransaccionLog($"Producto creado correctamente: {product}", fechaInicioProceso, true);
                                 }
                                 else
                                 {
-                                    var id = product.GetProperty("id").GetString();
-                                    productsListError.Add(id);
-                                    AgregarTransaccionLog($"Excepción al crear productos, error: {response.Item2}", fechaInicioProceso, false);
+                                    // Si hubo un error, registra en la lista de productos no creados
+                                    productsNotCreated.Add(product.ToString());
+                                    AgregarTransaccionLog($"Error al crear producto: {response.Item2}", fechaInicioProceso, false);
                                 }
                             }
                             catch (Exception ex)
                             {
-                                AgregarTransaccionLog($"Excepción al crear productos, error: {ex.Message}", fechaInicioProceso, false);
+                                // Registra el producto en la lista de productos no creados en caso de excepción
+                                productsNotCreated.Add(product.ToString());
+                                AgregarTransaccionLog($"Excepción al crear producto: {ex.Message}", fechaInicioProceso, false);
                             }
                         }));
                     });
 
                     await Task.WhenAll(tasks);
 
-                    if (productsList.Any())
+                    // Registra un resumen de la operación
+                    if (productsCreated.Count > 0)
                     {
-                        await unitOfWork.productos.AddRangeAsync(productsList);
-
+                        AgregarTransaccionLog($"Productos creados: {string.Join(", ", productsCreated)}", fechaInicioProceso, true);
                     }
-                    if (variantsList is { })
+                    if (productsNotCreated.Count > 0)
                     {
-                        await unitOfWork.variantes.AddRangeAsync(variantsList);
+                        AgregarTransaccionLog($"Productos no creados: {string.Join(", ", productsNotCreated)}", fechaInicioProceso, false);
                     }
-                    await unitOfWork.SaveChangesAsync();
 
-                    if (erpProducts.Count() == productsList.Count())
-                        AgregarTransaccionLog($"La transaccion termino correctamente.", fechaInicioProceso, true);
-                    else
-                        AgregarTransaccionLog($"La transaccion termino con errores, id: {string.Join(",", productsListError)}", fechaInicioProceso, false);
+                    // Llama al método ProductRequest para guardar o actualizar los productos en la base de datos
+                    await ProductRequest(unitOfWork);
                 }
-
             }
             catch (Exception ex)
             {
-                AgregarTransaccionLog($"Excepción al crear productos, error: {ex.InnerException?.Message ?? ex.Message}", fechaInicioProceso, false);
+                AgregarTransaccionLog($"Excepción al procesar productos: {ex.InnerException?.Message ?? ex.Message}", fechaInicioProceso, false);
             }
         }
         public async Task SaveProducts(string Products, UnitOfWork uw, bool respuesta = false)
