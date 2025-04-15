@@ -185,6 +185,8 @@ BEGIN TRY
 			,f430_notas					VARCHAR(1000)
 		)
 
+		DELETE @Pedidos
+
 		/*	Encabezado	*/
 		INSERT INTO @Pedidos
 		SELECT
@@ -209,6 +211,7 @@ BEGIN TRY
 			,@order					AS	f430_num_docto_referencia
 			,@order					AS	f430_referencia
 			,@order					AS	f430_notas
+		
 
 		DECLARE	@Movimientos	TABLE(
 			id_movimiento			VARCHAR(50)
@@ -222,9 +225,12 @@ BEGIN TRY
 			,f431_id_lista_precio	VARCHAR(3)
 			,f431_id_unidad_medida	VARCHAR(4)
 			,f431_cant_pedida_base	INT
-			,f431_precio_unitario	FLOAT
+			,f431_precio_unitario	DECIMAL(18,2)
 			,f431_ind_impto_asumido	INT
 		)
+
+		DELETE @Movimientos
+
 		/*	Movimiento	*/
 		INSERT INTO @Movimientos
 		SELECT
@@ -455,6 +461,8 @@ BEGIN TRY
 		DECLARE @ShippingLines TABLE (
 			amount NVARCHAR(20)
 		)
+
+		DELETE @ShippingLines
 		/*	valida si tiene envio	*/
 		INSERT INTO @ShippingLines
 		SELECT
@@ -523,6 +531,8 @@ BEGIN TRY
 				,[value_type] varchar(50)
 				,[json] NVARCHAR(MAX)
 			)
+
+			DELETE @DescuentosTemp
 		
 			INSERT INTO @DescuentosTemp
             SELECT 
@@ -544,6 +554,8 @@ BEGIN TRY
 					,f432_vlr_uni		FLOAT
 					,item_discount_price FLOAT
 				)
+
+				DELETE @LineItemDiscounts
 
 				INSERT INTO @LineItemDiscounts
 				SELECT
