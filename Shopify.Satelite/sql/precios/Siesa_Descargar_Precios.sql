@@ -22,6 +22,7 @@ WHERE Id = 2
 
 DELETE @final
 
+/*
 DECLARE @t126_mc_items_precios TABLE(
     f126_fecha_activacion   DATETIME
     ,f126_rowid_item        VARCHAR(10)
@@ -62,7 +63,51 @@ EXEC('
         ''
     )
 ')
+*/
 
+DECLARE @PreciosPorExtension TABLE(
+    f121_id_barras_principal VARCHAR(50)
+    ,f126_precio            DECIMAL(18, 2)
+);
+
+INSERT INTO @PreciosPorExtension
+EXEC('
+    SELECT
+        f121_id_barras_principal,
+        f126_precio
+    FROM OPENROWSET(
+        ''SQLNCLI'',
+        ''' + @conexion + ''',
+        ''
+            SELECT DISTINCT
+                f121_id_barras_principal,
+                f126_precio
+            FROM (
+                SELECT
+                    f121_id_barras_principal,
+                    f126_precio
+                    ,ROW_NUMBER() OVER (PARTITION BY f126_rowid_item_ext ORDER BY f126_fecha_activacion DESC) AS rn
+                FROM ' + @bd + '.dbo.t126_mc_items_precios
+                INNER JOIN ' + @bd + '.dbo.t121_mc_items_extensiones AS t121
+                    ON 
+                    f126_rowid_item_ext = t121.f121_rowid
+                    OR
+                    f126_rowid_item = t121.f121_rowid_item
+                WHERE
+                f126_id_lista_precio = ''''' + @IdListaPrecio + '''''
+                AND
+                f126_id_cia = ' + @IdCia + '
+                AND
+                f121_id_cia = ' + @IdCia + '
+                AND
+                f121_id_barras_principal IS NOT NULL
+            ) AS subquery
+            WHERE rn = 1
+        ''
+    )
+')
+
+/*
 DECLARE @t121_mc_items_extensiones TABLE(
     f121_rowid            VARCHAR(10)
     ,f121_rowid_item      VARCHAR(10)
@@ -89,6 +134,7 @@ EXEC('
         ''
     )
 ')
+*/
 
 /*  Habilitar si se van a clasificar productos por planes y criterios   */
 
@@ -142,15 +188,8 @@ SELECT
         FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
     )
 FROM variantes AS v
-INNER JOIN @t121_mc_items_extensiones AS t121
-    ON f121_id_barras_principal = sku_erp
-INNER JOIN @t126_mc_items_precios AS t126
-    ON 
-    (
-        f121_rowid = f126_rowid_item_ext
-        OR
-        f121_rowid_item = f126_rowid_item
-    )
+INNER JOIN @PreciosPorExtension
+    ON LTRIM(RTRIM(f121_id_barras_principal)) = LTRIM(RTRIM(sku_erp))
 /*
 INNER JOIN @t125_mc_items_criterios AS t125
     ON t125.f125_rowid_item = t121.f121_rowid_item  /*  Habilitar si se van a clasificar productos por planes y criterios   */

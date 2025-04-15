@@ -280,6 +280,41 @@ namespace Shopify.Satelite.Products
 
         public async Task PriceUpdate(UnitOfWork _unitOfWork)
         {
+            var preciosList = new List<Precios>();
+            var precios = await _unitOfWork.precios.WhereAsync(x => !x.sincronizado);
+
+            foreach (var data in precios)
+            {
+                try
+                {
+                    var response = await api.PutShopifyAsync($"variants/{data.id_variante}.json", data?.precio_obj!);
+                    if (response.IsSuccessStatusCode && data != null)
+                    {
+                        preciosList.Add(data);
+                    }
+                    await Task.Delay(250);
+                }
+                catch (Exception ex)
+                {
+                    AgregarTransaccionLog($"Excepción al actualizar el precio, error: {ex.Message}", fechaInicioProceso, false);
+                }
+            }
+
+            if (preciosList.Any())
+            {
+                preciosList.ForEach(x =>
+                {
+                    x.sincronizado = true;
+                    x.fecha_sincronizacion = DateTime.Now.ToLocalTime();
+                });
+
+                await _unitOfWork.precios.UpdateRangeAsync(preciosList);
+                await _unitOfWork.SaveChangesAsync();
+            }
+        }
+
+        public async Task ParallelPriceUpdate(UnitOfWork _unitOfWork)
+        {
             List<Precios> preciosList = new();
             var inventario = await _unitOfWork.precios.WhereAsync(x => !x.sincronizado);
 
