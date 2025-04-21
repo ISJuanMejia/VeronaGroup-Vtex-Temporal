@@ -140,7 +140,7 @@ SELECT
 					AND	(
 						t431.f121_id_barras_principal	=	v.sku_erp	
 						OR
-						t431.f120_id	=	@IdFlete
+						t431.f121_id_barras_principal	=	@IdFlete
 					)
 				FOR JSON PATH
 			)
