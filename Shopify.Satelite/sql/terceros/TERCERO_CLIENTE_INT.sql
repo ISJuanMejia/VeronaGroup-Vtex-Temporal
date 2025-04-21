@@ -17,17 +17,57 @@ DECLARE @idDocumento			INT				=	201416
 		,@indicaParalelismo		BIT				=	1							/* Ingresar 1 si se desea que se realicen peticiones paralelas y 0 si se realizarán peticiones secuenciales */
 		,@descripcionConector	VARCHAR(100)	=	'TERCERO_CLIENTE_INT'
 
-IF OBJECT_ID('tempdb..#thm_Ordenes') IS NOT NULL DROP TABLE #thm_Ordenes;
-
 /** Definición de variables globales **/
 DECLARE @IdSucursal				NVARCHAR(3)	=	'WEB'
 DECLARE @DefaultClientId		VARCHAR(30)	=	'222222222222'
 --DECLARE @SellerId				VARCHAR(30)	=	''
- 
+
+DECLARE @Tercero TABLE (
+	F200_ID					NVARCHAR(15)
+	,F200_NIT				NVARCHAR(25)
+	,F200_RAZON_SOCIAL		NVARCHAR(100)
+	,F200_APELLIDO1			NVARCHAR(29)
+	,F200_APELLIDO2			NVARCHAR(29)
+	,F200_NOMBRES			NVARCHAR(40)
+	,F015_CONTACTO			NVARCHAR(50)
+	,F015_DIRECCION1		NVARCHAR(40)
+	,F015_DIRECCION2		NVARCHAR(40)
+	,F015_DIRECCION3		NVARCHAR(40)
+	,F015_ID_PAIS			NVARCHAR(3)
+	,F015_ID_DEPTO			NVARCHAR(3)
+	,F015_ID_CIUDAD			NVARCHAR(3)
+	,F015_TELEFONO			NVARCHAR(20)
+	,F015_EMAIL				NVARCHAR(255)
+	,F200_FECHA_NACIMIENTO	NVARCHAR(8)
+	,F015_CELULAR			NVARCHAR(50)
+)
+
+DECLARE @Cliente TABLE (
+	F201_ID_TERCERO				NVARCHAR(15)
+	,F201_ID_SUCURSAL			NVARCHAR(3)
+	,F201_DESCRIPCION_SUCURSAL	NVARCHAR(40)
+	,F015_CONTACTO				NVARCHAR(50)
+	,F015_DIRECCION1			NVARCHAR(40)
+	,F015_DIRECCION2			NVARCHAR(40)
+	,F015_DIRECCION3			NVARCHAR(40)
+	,F015_ID_PAIS				NVARCHAR(3)
+	,F015_ID_DEPTO				NVARCHAR(3)
+	,F015_ID_CIUDAD				NVARCHAR(3)
+	,F015_TELEFONO				NVARCHAR(20)
+	,F015_EMAIL					NVARCHAR(255)
+	,F201_FECHA_INGRESO			NVARCHAR(8)
+	,f015_celular				NVARCHAR(50)
+)
+
+DECLARE	@Ordenes	TABLE(
+		id_orden	VARCHAR(50)
+		,orden_obj	VARCHAR(MAX)
+	)
+
+INSERT INTO @Ordenes
 SELECT 
 	id_orden
 	,orden_obj
-INTO #thm_Ordenes
 FROM ordenes 
 WHERE 
 	id_estado	=	1
@@ -36,7 +76,7 @@ WHERE
 --	AND 
 --	id_orden	=	'#9999'
  
-SET @total = (SELECT COUNT(*) FROM #thm_Ordenes);
+SET @total = (SELECT COUNT(*) FROM @Ordenes);
 
 WHILE @counter <= @total
 BEGIN
@@ -46,7 +86,7 @@ BEGIN
             SELECT 
 				orden_obj
 				,ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS rn
-            FROM #thm_Ordenes
+            FROM @Ordenes
         ) AS temp
         WHERE rn = @counter
     );
@@ -332,6 +372,7 @@ BEGIN
 		)
 
 --	tercero
+	INSERT INTO @Tercero
 	SELECT
 		F200_ID					=	LEFT(@F200_ID, 15)
 		,F200_NIT				=	LEFT(@F200_ID, 25)
@@ -350,9 +391,9 @@ BEGIN
 		,F015_EMAIL				=	@F015_EMAIL
 		,F200_FECHA_NACIMIENTO	=	@FECHA
 		,F015_CELULAR			=	@F015_TELEFONO
-	INTO #thm_Terceros
  
 --	cliente
+	INSERT INTO @Cliente
 	SELECT
 		F201_ID_TERCERO				=	@F200_ID
 		,F201_ID_SUCURSAL			=	@IdSucursal
@@ -368,7 +409,6 @@ BEGIN
 		,F015_EMAIL					=	@F015_EMAIL
 		,F201_FECHA_INGRESO			=	@FECHA
 		,f015_celular				=	@F015_TELEFONO  
-	INTO #thm_Cliente
  
 	INSERT INTO @final(
 		idDocumento
@@ -386,13 +426,13 @@ BEGIN
 			SELECT 
 				[Terceros]		=	(
 					SELECT *
-					FROM #thm_Terceros
+					FROM @Tercero
 					FOR JSON PATH
 					,INCLUDE_NULL_VALUES
 				)
 				,[Clientes]		=	(
 					SELECT *
-					FROM #thm_Cliente
+					FROM @Cliente
 					FOR JSON PATH
 					,INCLUDE_NULL_VALUES
 				)
@@ -407,8 +447,10 @@ BEGIN
 			,WITHOUT_ARRAY_WRAPPER
 			,INCLUDE_NULL_VALUES
 		);
-	IF OBJECT_ID('tempdb..#thm_Terceros') IS NOT NULL DROP TABLE #thm_Terceros;
-	IF OBJECT_ID('tempdb..#thm_Cliente') IS NOT NULL DROP TABLE #thm_Cliente;
+	
+	DELETE @Tercero
+	DELETE @Cliente
+	
 	SET @counter = @counter + 1;
 END
  

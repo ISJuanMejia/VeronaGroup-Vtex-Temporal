@@ -22,7 +22,60 @@ WHERE Id = 2
 
 DELETE @final
 
-/*
+DECLARE @t120_mc_items TABLE(
+    f120_id            VARCHAR(10)
+    ,f120_rowid      VARCHAR(10)
+    ,f120_descripcion VARCHAR(50)
+);
+
+INSERT INTO @t120_mc_items(f120_id, f120_rowid, f120_descripcion)
+EXEC('
+    SELECT
+        f120_id
+        ,f120_rowid
+        ,f120_descripcion 
+    FROM OPENROWSET(
+        ''SQLNCLI''
+        , '''+@conexion+'''
+        , ''
+            SELECT
+                f120_id
+                ,f120_rowid
+                ,f120_descripcion
+            FROM ' + @bd + '.dbo.t120_mc_items
+            WHERE
+                f120_id_cia = ' + @IdCia + '
+        ''
+    )
+')
+
+DECLARE @t121_mc_items_extensiones TABLE(
+    f121_rowid            VARCHAR(10)
+    ,f121_rowid_item      VARCHAR(10)
+    ,f121_id_barras_principal VARCHAR(50)
+);
+
+INSERT INTO @t121_mc_items_extensiones(f121_rowid, f121_rowid_item, f121_id_barras_principal)
+EXEC('
+    SELECT
+        f121_rowid
+        ,f121_rowid_item
+        ,f121_id_barras_principal 
+    FROM OPENROWSET(
+        ''SQLNCLI''
+        , '''+@conexion+'''
+        , ''
+            SELECT
+                f121_rowid
+                ,f121_rowid_item
+                ,f121_id_barras_principal
+            FROM ' + @bd + '.dbo.t121_mc_items_extensiones
+            WHERE
+                f121_id_cia = ' + @IdCia + '
+        ''
+    )
+')
+
 DECLARE @t126_mc_items_precios TABLE(
     f126_fecha_activacion   DATETIME
     ,f126_rowid_item        VARCHAR(10)
@@ -52,89 +105,21 @@ EXEC('
                     f126_rowid_item,
                     f126_rowid_item_ext,
                     f126_precio
-                    ,ROW_NUMBER() OVER (PARTITION BY f126_rowid_item_ext ORDER BY f126_fecha_activacion DESC) AS rn
+                    ,ROW_NUMBER() OVER (PARTITION BY f126_rowid_item_ext ORDER BY f126_fecha_activacion DESC) AS rn_1
+                    ,ROW_NUMBER() OVER (PARTITION BY f126_rowid_item ORDER BY f126_fecha_activacion DESC) AS rn_2
                 FROM ' + @bd + '.dbo.t126_mc_items_precios
                 WHERE
                 f126_id_lista_precio = ''''' + @IdListaPrecio + '''''
                 AND
                 f126_id_cia = ' + @IdCia + '
             ) AS subquery
-            WHERE rn = 1
+            WHERE 
+                rn_1 = 1
+                OR
+                rn_2 = 1
         ''
     )
 ')
-*/
-
-DECLARE @PreciosPorExtension TABLE(
-    f121_id_barras_principal VARCHAR(50)
-    ,f126_precio            DECIMAL(18, 2)
-);
-
-INSERT INTO @PreciosPorExtension
-EXEC('
-    SELECT
-        f121_id_barras_principal,
-        f126_precio
-    FROM OPENROWSET(
-        ''SQLNCLI'',
-        ''' + @conexion + ''',
-        ''
-            SELECT DISTINCT
-                f121_id_barras_principal,
-                f126_precio
-            FROM (
-                SELECT
-                    f121_id_barras_principal,
-                    f126_precio
-                    ,ROW_NUMBER() OVER (PARTITION BY f126_rowid_item_ext ORDER BY f126_fecha_activacion DESC) AS rn
-                FROM ' + @bd + '.dbo.t126_mc_items_precios
-                INNER JOIN ' + @bd + '.dbo.t121_mc_items_extensiones AS t121
-                    ON 
-                    f126_rowid_item_ext = t121.f121_rowid
-                    OR
-                    f126_rowid_item = t121.f121_rowid_item
-                WHERE
-                f126_id_lista_precio = ''''' + @IdListaPrecio + '''''
-                AND
-                f126_id_cia = ' + @IdCia + '
-                AND
-                f121_id_cia = ' + @IdCia + '
-                AND
-                f121_id_barras_principal IS NOT NULL
-            ) AS subquery
-            WHERE rn = 1
-        ''
-    )
-')
-
-/*
-DECLARE @t121_mc_items_extensiones TABLE(
-    f121_rowid            VARCHAR(10)
-    ,f121_rowid_item      VARCHAR(10)
-    ,f121_id_barras_principal VARCHAR(50)
-);
-
-INSERT INTO @t121_mc_items_extensiones(f121_rowid, f121_rowid_item, f121_id_barras_principal)
-EXEC('
-    SELECT
-        f121_rowid
-        ,f121_rowid_item
-        ,f121_id_barras_principal 
-    FROM OPENROWSET(
-        ''SQLNCLI''
-        , '''+@conexion+'''
-        , ''
-            SELECT
-                f121_rowid
-                ,f121_rowid_item
-                ,f121_id_barras_principal
-            FROM ' + @bd + '.dbo.t121_mc_items_extensiones
-            WHERE
-                f121_id_cia = ' + @IdCia + '
-        ''
-    )
-')
-*/
 
 /*  Habilitar si se van a clasificar productos por planes y criterios   */
 
@@ -172,28 +157,46 @@ EXEC('
 ')
 */
 
-
-INSERT INTO @final(id_variante,sku_erp,precio_obj)
-SELECT  
-    v.id_variante,
+INSERT INTO @final(id_variante, sku_erp, precio_obj)
+SELECT 
+    id_variante,
     sku_erp,
     [precio_obj] = (
         SELECT 
-            [variant] = (
-                SELECT 
-                    v.id_variante AS id,
-                    f126_precio AS compare_at_price
-                FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
-            )
+            id_variante AS [variant.id],
+            f126_precio AS [variant.compare_at_price]
         FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
     )
-FROM variantes AS v
-INNER JOIN @PreciosPorExtension
-    ON LTRIM(RTRIM(f121_id_barras_principal)) = LTRIM(RTRIM(sku_erp))
-/*
-INNER JOIN @t125_mc_items_criterios AS t125
-    ON t125.f125_rowid_item = t121.f121_rowid_item  /*  Habilitar si se van a clasificar productos por planes y criterios   */
-*/
+FROM @t126_mc_items_precios
+LEFT JOIN @t121_mc_items_extensiones 
+    ON f126_rowid_item_ext = f121_rowid
+INNER JOIN variantes 
+    ON sku_erp = f121_id_barras_principal
+WHERE 
+    f121_rowid IS NOT NULL
+UNION ALL
+SELECT 
+    id_variante,
+    sku_erp,
+    [precio_obj] = (
+        SELECT 
+            id_variante AS [variant.id],
+            f126_precio AS [variant.compare_at_price]
+        FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
+    )
+FROM @t126_mc_items_precios
+LEFT JOIN @t120_mc_items 
+    ON f126_rowid_item = f120_rowid
+INNER JOIN @t121_mc_items_extensiones 
+    ON f120_rowid = f121_rowid_item
+INNER JOIN variantes 
+    ON sku_erp = f121_id_barras_principal
+WHERE 
+    f120_rowid IS NOT NULL 
+    AND 
+    f121_id_barras_principal IS NOT NULL;
+
+SELECT * FROM @final
 
 --Realizar el MERGE
 MERGE INTO dbo.precios AS TARGET

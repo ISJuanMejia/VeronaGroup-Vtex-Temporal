@@ -27,16 +27,16 @@ DECLARE @IdBodega2              VARCHAR(5)      =   'BD027';
  
 /* Crear tabla temporal global dinámicamente    */
 DECLARE	@t430	TABLE	(
-	f430_consec_docto	NVARCHAR(50)
-	,f430_referencia	NVARCHAR(50)
-	,f430_rowid 		NVARCHAR(50)
+	f430_consec_docto			NVARCHAR(50)
+	,f430_num_docto_referencia	NVARCHAR(50)
+	,f430_rowid 				NVARCHAR(50)
 );
 
-INSERT INTO @t430 (f430_consec_docto, f430_referencia, f430_rowid)
+INSERT INTO @t430 (f430_consec_docto, f430_num_docto_referencia, f430_rowid)
 EXEC('
     SELECT 
 		f430_consec_docto
-		,f430_referencia
+		,f430_num_docto_referencia
 		,f430_rowid
     FROM OPENROWSET(
         ''SQLNCLI'', 
@@ -44,13 +44,13 @@ EXEC('
         ''
 		SELECT 
 			f430_consec_docto
-			,f430_referencia
+			,f430_num_docto_referencia
 			,f430_rowid 
 		FROM	'	+@base_datos + '.dbo.t430_cm_pv_docto 
 		WHERE
-			f430_referencia			IS NOT NULL
+			f430_num_docto_referencia			IS NOT NULL
 			AND
-			TRIM(f430_referencia)	!=	''''''''
+			TRIM(f430_num_docto_referencia)	!=	''''''''
 			AND
 			f430_ind_estado			=	3 
 			AND 
@@ -115,7 +115,7 @@ SELECT
 	@idDocumento AS idDocumento
 	,@indicaParalelismo AS indicaParalelismo
     ,@descripcionConector AS descripcion
-    ,pac.f430_referencia AS idOrden
+    ,pac.f430_num_docto_referencia AS idOrden
 	,(
 		SELECT
 			[Compromisos] = (
@@ -140,14 +140,14 @@ SELECT
 					AND	(
 						t431.f121_id_barras_principal	=	v.sku_erp	
 						OR
-						t431.f120_id	=	@IdFlete
+						t431.f121_id_barras_principal	=	@IdFlete
 					)
 				FOR JSON PATH
 			)
 		FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
 	) AS JSON
 FROM @t430	AS	pac
-	INNER JOIN	ordenes	AS	o	ON	o.id_orden	=	pac.f430_referencia
+	INNER JOIN	ordenes	AS	o	ON	o.id_orden	=	pac.f430_num_docto_referencia
 WHERE 
 	o.id_estado = 3 
 	AND 
