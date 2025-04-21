@@ -43,19 +43,19 @@ BEGIN TRY
 	DECLARE @IndImpuestoAsumidoObsequio INT             =   1
 	
 	DECLARE	@OrdenesCreadas	TABLE	(
-		f430_referencia	VARCHAR(50)
+		f430_num_docto_referencia	VARCHAR(50)
 	)
 
 	INSERT INTO @OrdenesCreadas
 	EXEC('
 		SELECT DISTINCT 
-			f430_referencia
+			f430_num_docto_referencia
 		FROM OPENROWSET(
 			''SQLNCLI''
 			, ''' + @conexion + '''
 			, ''
 				SELECT
-					f430_referencia 
+					f430_num_docto_referencia 
 				FROM ' + @base_datos + '.dbo.t430_cm_pv_docto 
 				WHERE
 					f430_ind_estado != 9 
@@ -86,6 +86,40 @@ BEGIN TRY
 		)'
 	)
 
+	DECLARE @Pedidos	TABLE (
+		f430_id_fecha				VARCHAR(8)
+		,f430_id_tercero_fact		VARCHAR(40)
+		,f430_id_sucursal_fact		VARCHAR(3)
+		,f430_id_tercero_rem		VARCHAR(40)
+		,f430_id_sucursal_rem		VARCHAR(3)
+		,f430_id_tipo_cli_fact		VARCHAR(4)
+		,f430_fecha_entrega			VARCHAR(8)
+		,f430_num_dias_entrega		INT
+		,f430_num_docto_referencia	VARCHAR(50)
+		,f430_referencia			VARCHAR(50)
+		,f430_notas					VARCHAR(1000)
+	)
+	
+	DECLARE	@Movimientos	TABLE(
+		id_movimiento			VARCHAR(50)
+		,f431_nro_registro		INT
+		,f431_codigo_barras		VARCHAR(50)
+		,f431_id_bodega			VARCHAR(5)
+		,f431_id_motivo			VARCHAR(2)
+		,f431_ind_obsequio		INT
+		,f431_fecha_entrega		VARCHAR(8)
+		,f431_num_dias_entrega	INT
+		,f431_id_lista_precio	VARCHAR(3)
+		,f431_id_unidad_medida	VARCHAR(4)
+		,f431_cant_pedida_base	INT
+		,f431_precio_unitario	DECIMAL(18,2)
+		,f431_ind_impto_asumido	INT
+	)
+
+	DECLARE @ShippingLines TABLE (
+		amount NVARCHAR(20)
+	)
+
 	DECLARE	@Ordenes	TABLE(
 		id_orden	VARCHAR(50)
 		,orden_obj	VARCHAR(MAX)
@@ -96,13 +130,13 @@ BEGIN TRY
 		id_orden
 		,orden_obj
 	FROM	ordenes 
-	LEFT JOIN	@OrdenesCreadas	AS	oc	ON	oc.f430_referencia	=	REPLACE(id_orden, '"', '')
+	LEFT JOIN	@OrdenesCreadas	AS	oc	ON	oc.f430_num_docto_referencia	=	REPLACE(id_orden, '"', '')
 	WHERE
 		id_estado			=	2
 		AND
 		intentos			<=	3 
 		AND 
-		oc.f430_referencia	IS NULL 
+		oc.f430_num_docto_referencia	IS NULL 
 /*		AND 
 		id_orden			=	'#9999';*/
  
@@ -118,7 +152,7 @@ BEGIN TRY
 				REPLACE(id_orden, '"', '')
 			FROM @OrdenesCreadas	AS	oc
 			WHERE 
-				oc.f430_referencia	=	REPLACE(id_orden, '"', '')
+				oc.f430_num_docto_referencia	=	REPLACE(id_orden, '"', '')
 		);
 	SET 
 		@total	=	(SELECT COUNT(*) FROM @Ordenes);
@@ -170,22 +204,6 @@ BEGIN TRY
 					THEN JSON_VALUE(@json, '$.customer.default_address.company')
 				ELSE @IdClientePredeterminado
 			END;
-		
-		DECLARE @Pedidos	TABLE (
-			f430_id_fecha				VARCHAR(8)
-			,f430_id_tercero_fact		VARCHAR(40)
-			,f430_id_sucursal_fact		VARCHAR(3)
-			,f430_id_tercero_rem		VARCHAR(40)
-			,f430_id_sucursal_rem		VARCHAR(3)
-			,f430_id_tipo_cli_fact		VARCHAR(4)
-			,f430_fecha_entrega			VARCHAR(8)
-			,f430_num_dias_entrega		INT
-			,f430_num_docto_referencia	VARCHAR(50)
-			,f430_referencia			VARCHAR(50)
-			,f430_notas					VARCHAR(1000)
-		)
-
-		DELETE @Pedidos
 
 		/*	Encabezado	*/
 		INSERT INTO @Pedidos
@@ -209,27 +227,8 @@ BEGIN TRY
 			)						AS	f430_fecha_entrega
 			,@NumDiasEntrega		AS	f430_num_dias_entrega
 			,@order					AS	f430_num_docto_referencia
-			,@order					AS	f430_referencia
+			,''						AS	f430_referencia
 			,@order					AS	f430_notas
-		
-
-		DECLARE	@Movimientos	TABLE(
-			id_movimiento			VARCHAR(50)
-			,f431_nro_registro		INT
-			,f431_codigo_barras		VARCHAR(50)
-			,f431_id_bodega			VARCHAR(5)
-			,f431_id_motivo			VARCHAR(2)
-			,f431_ind_obsequio		INT
-			,f431_fecha_entrega		VARCHAR(8)
-			,f431_num_dias_entrega	INT
-			,f431_id_lista_precio	VARCHAR(3)
-			,f431_id_unidad_medida	VARCHAR(4)
-			,f431_cant_pedida_base	INT
-			,f431_precio_unitario	DECIMAL(18,2)
-			,f431_ind_impto_asumido	INT
-		)
-
-		DELETE @Movimientos
 
 		/*	Movimiento	*/
 		INSERT INTO @Movimientos
@@ -458,11 +457,7 @@ BEGIN TRY
 			OPENJSON(@json, '$.line_items') AS LineItems 
 				ON v.id_variante = JSON_VALUE(LineItems.value, '$.variant_id');
 
-		DECLARE @ShippingLines TABLE (
-			amount NVARCHAR(20)
-		)
-
-		DELETE @ShippingLines
+		
 		/*	valida si tiene envio	*/
 		INSERT INTO @ShippingLines
 		SELECT
@@ -613,6 +608,9 @@ BEGIN TRY
 				,WITHOUT_ARRAY_WRAPPER
 			);
 
+		DELETE @Pedidos
+		DELETE @Movimientos
+		DELETE @ShippingLines
 		DELETE @tmpDescuento
 		
 		SET @counter = @counter + 1;
