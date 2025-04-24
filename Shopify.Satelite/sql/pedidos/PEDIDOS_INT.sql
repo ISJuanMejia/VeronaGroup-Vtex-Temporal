@@ -23,8 +23,8 @@ BEGIN TRY
 	DECLARE	@idDocumento				INT				=	204171
 			,@indicaParalelismo			BIT				=	0
 			,@descripcion				VARCHAR(100)	=	'PEDIDOS_INT'
-	DECLARE @conexion					NVARCHAR(MAX)	=	(SELECT TOP 1 cadena_conexion FROM Conexiones WHERE id = 2)
-	DECLARE @base_datos					NVARCHAR(MAX)	=	(SELECT TOP 1 base_datos FROM Conexiones WHERE id = 2)
+	DECLARE @conexion					NVARCHAR(MAX)	=	(SELECT TOP 1 cadena_conexion FROM Conexiones)
+	DECLARE @base_datos					NVARCHAR(MAX)	=	(SELECT TOP 1 base_datos FROM Conexiones)
 	DECLARE	@IdSucursal					VARCHAR(3)		=	'WEB'
 	DECLARE	@TipoClienteFactura			VARCHAR(4)		=	'C001'
 	DECLARE	@IdBodega					VARCHAR(5)		=	'BD024'

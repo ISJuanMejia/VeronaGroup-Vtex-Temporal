@@ -12,7 +12,6 @@ BEGIN TRY
         @conexion   =   cadena_conexion
         ,@bd        =   base_datos 
     FROM conexiones
-    WHERE id = 2
     
     /*  Obtiene inventarios siesa    */
     DECLARE @t400 TABLE(

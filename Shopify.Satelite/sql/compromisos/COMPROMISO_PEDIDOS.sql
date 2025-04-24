@@ -8,15 +8,11 @@ DECLARE @final  TABLE   (
 );
 DECLARE @conexion   NVARCHAR(MAX) = (
     SELECT TOP 1 cadena_conexion 
-    FROM Conexiones 
-    WHERE 
-        id    =   2
+    FROM Conexiones
 );
 DECLARE @base_datos NVARCHAR(MAX) = (
     SELECT TOP 1 base_datos 
-    FROM Conexiones 
-    WHERE 
-        id    =   2
+    FROM Conexiones
 );
 DECLARE @idDocumento            INT             =   201418;
 DECLARE @descripcionConector    VARCHAR(50)     =   'COMPROMISO_PEDIDOS';
