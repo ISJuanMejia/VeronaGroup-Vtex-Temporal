@@ -37,7 +37,7 @@ BEGIN TRY
 	DECLARE @UnidadMedidaDefecto		VARCHAR(4)		=	'UND';
 	DECLARE	@UnidadMedidaFlete			VARCHAR(4)		=	'UND'
 	DECLARE @ListaPrecioFlete			VARCHAR(3)		=	'999'
-	DECLARE @IdClientePredeterminado	VARCHAR(40)		=	'99999999'
+	DECLARE @IdClientePredeterminado	VARCHAR(40)		=	'222222222222'
     DECLARE @IndObsequio                INT             =   0   
     DECLARE @IndImpuestoAsumidoProducto INT             =   0
 	DECLARE @IndImpuestoAsumidoObsequio INT             =   1
@@ -137,8 +137,10 @@ BEGIN TRY
 		intentos			<=	3 
 		AND 
 		oc.f430_num_docto_referencia	IS NULL 
-/*		AND 
-		id_orden			=	'#9999';*/
+	/*
+		AND 
+		id_orden	=	'Thm-1238'
+	*/
  
 	UPDATE ordenes
 	SET id_estado	=	3
@@ -179,30 +181,40 @@ BEGIN TRY
 		DECLARE	@IdTercero	NVARCHAR(40)	=	
 			CASE
 				WHEN 
-					TRY_CAST(
-						REPLACE(
+				TRY_CAST(
+					REPLACE(
+						dbo.fn_KeepNumbersHyphen(
 							JSON_VALUE(
 								@json
 								, '$.billing_address.company'
 							)
-							, '-'
-							, ''
-						) AS DECIMAL(30,0)
-					) IS NOT NULL 
-					THEN JSON_VALUE(@json, '$.billing_address.company')
-				WHEN 
-					TRY_CAST(
-						REPLACE(
+						)
+						, '-'
+						, ''
+					) AS DECIMAL(30,0)
+				) IS NOT NULL 
+				THEN
+					dbo.fn_KeepNumbersHyphen(
+						JSON_VALUE(@json, '$.billing_address.company')
+					)
+			WHEN 
+				TRY_CAST(
+					REPLACE(
+						dbo.fn_KeepNumbersHyphen(
 							JSON_VALUE(
 								@json
 								, '$.customer.default_address.company'
 							)
-							, '-'
-							, ''
-						) AS DECIMAL(30,0)
-					) IS NOT NULL 
-					THEN JSON_VALUE(@json, '$.customer.default_address.company')
-				ELSE @IdClientePredeterminado
+						)
+						, '-'
+						, ''
+					) AS DECIMAL(30,0)
+				) IS NOT NULL 
+				THEN
+					dbo.fn_KeepNumbersHyphen(
+						JSON_VALUE(@json, '$.customer.default_address.company')
+					)
+			ELSE @IdClientePredeterminado
 			END;
 
 		/*	Encabezado	*/

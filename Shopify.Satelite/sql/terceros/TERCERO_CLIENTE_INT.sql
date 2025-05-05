@@ -65,7 +65,7 @@ DECLARE	@Ordenes	TABLE(
 	)
 
 INSERT INTO @Ordenes
-SELECT 
+SELECT
 	id_orden
 	,orden_obj
 FROM ordenes 
@@ -73,9 +73,11 @@ WHERE
 	id_estado	=	1
 	AND
 	intentos	<=	3
---	AND 
---	id_orden	=	'#9999'
- 
+/*
+	AND 
+	id_orden	=	'Thm-1238'
+*/
+
 SET @total = (SELECT COUNT(*) FROM @Ordenes);
 
 WHILE @counter <= @total
@@ -127,27 +129,37 @@ BEGIN
 			WHEN 
 				TRY_CAST(
 					REPLACE(
-						JSON_VALUE(
-							@json
-							, '$.billing_address.company'
+						dbo.fn_KeepNumbersHyphen(
+							JSON_VALUE(
+								@json
+								, '$.billing_address.company'
+							)
 						)
 						, '-'
 						, ''
 					) AS DECIMAL(30,0)
 				) IS NOT NULL 
-				THEN JSON_VALUE(@json, '$.billing_address.company')
+				THEN
+					dbo.fn_KeepNumbersHyphen(
+						JSON_VALUE(@json, '$.billing_address.company')
+					)
 			WHEN 
 				TRY_CAST(
 					REPLACE(
-						JSON_VALUE(
-							@json
-							, '$.customer.default_address.company'
+						dbo.fn_KeepNumbersHyphen(
+							JSON_VALUE(
+								@json
+								, '$.customer.default_address.company'
+							)
 						)
 						, '-'
 						, ''
 					) AS DECIMAL(30,0)
 				) IS NOT NULL 
-				THEN JSON_VALUE(@json, '$.customer.default_address.company')
+				THEN
+					dbo.fn_KeepNumbersHyphen(
+						JSON_VALUE(@json, '$.customer.default_address.company')
+					)
 			ELSE @DefaultClientId
 		END;
 

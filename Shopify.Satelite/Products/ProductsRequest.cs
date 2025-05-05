@@ -194,7 +194,7 @@ namespace Shopify.Satelite.Products
             }
             catch (Exception ex)
             {
-                AgregarTransaccionLog($"Excepción al crear productos, error: {ex.InnerException?.Message ?? ex.Message}", fechaInicioProceso, false);
+                AgregarTransaccionLog($"Excepción al descargar inventario, error: {ex.InnerException?.Message ?? ex.Message}", fechaInicioProceso, false);
             }
         }
 
