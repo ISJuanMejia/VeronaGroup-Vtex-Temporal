@@ -492,5 +492,29 @@ namespace Shopify.Satelite.Products
             }
         }
 
+        public async Task ResetAttempts(UnitOfWork uw)
+        {
+            try
+            {
+                var orders = await uw.ordenes.WhereAsync(x => x.id_estado != 5 && x.intentos > 3);
+
+                if (orders.Any())
+                {
+                    foreach (var order in orders)
+                    {
+                        order.intentos = 0;
+                    }
+
+                    await uw.ordenes.UpdateRangeAsync(orders);
+                    await uw.SaveChangesAsync();
+                }
+            }
+            catch (Exception ex) {
+                while (ex.InnerException != null) { 
+                    ex = ex.InnerException;
+                }
+                Console.WriteLine($"Error al reiniciar el número de intentos: {ex.Message}");
+            }
+        }
     }
 }
