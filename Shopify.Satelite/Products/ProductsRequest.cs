@@ -129,52 +129,73 @@ namespace Shopify.Satelite.Products
 
                 if (dataTable.Rows.Count == 0) return;
 
-                // Convierte los datos a una lista de objetos
+                // Convierte los datos de la consulta a una lista de objetos
                 var inventoryItems = dataTable.AsEnumerable().Select(row => new
                 {
-                    id_variante = row.Field<string>("id_variante") ?? string.Empty,
-                    bodega = row.Field<string>("bodega") ?? string.Empty,
-                    inventario_obj = row.Field<string>("inventario_obj") ?? string.Empty,
-                    sku_erp = row.Field<string>("barcode") ?? string.Empty
+                    f400_cant_existencia_1 = row.Field<decimal>("f400_cant_existencia_1"),
+                    f400_cant_comprometida_1 = row.Field<decimal>("f400_cant_comprometida_1"),
+                    f400_cant_pos_1 = row.Field<decimal>("f400_cant_pos_1"),
+                    f121_id_barras_principal = row.Field<string>("f121_id_barras_principal") ?? string.Empty,
+                    f150_id = row.Field<string>("f150_id") ?? string.Empty,
+                    id_location = row.Field<string>("id_location") ?? string.Empty
                 }).ToList();
-
-                // Carga todos los inventarios existentes en memoria
-                var existingInventories = await unitOfWork.inventarios
-                    .WhereAsync(x => inventoryItems.Select(i => i.id_variante).Contains(x.id_variante));
 
                 var newInventories = new List<Inventarios>();
                 var updatedInventories = new List<Inventarios>();
 
-                // Procesa los datos
+                var variantes = await unitOfWork.variantes.GetAllAsync();
+                var inventarios = await unitOfWork.inventarios.GetAllAsync();
+
                 foreach (var item in inventoryItems)
                 {
-                    var inventory = existingInventories.FirstOrDefault(x => x.id_variante == item.id_variante && x.bodega == item.bodega);
-
-                    if (inventory == null)
+                    // Busca la variante correspondiente al SKU
+                    var variante = variantes.FirstOrDefault(v => v.sku_erp == item.f121_id_barras_principal);
+                    if (variante != null)
                     {
-                        // Nuevo inventario
-                        newInventories.Add(new Inventarios
-                        {
-                            bodega = item.bodega,
-                            id_variante = item.id_variante,
-                            inventario_obj = item.inventario_obj,
-                            sku_erp = item.sku_erp
-                        });
-                    }
-                    else
-                    {
-                        // Actualiza si hay cambios
-                        if (inventory.sku_erp != item.sku_erp ||
-                            inventory.bodega != item.bodega ||
-                            inventory.inventario_obj != item.inventario_obj)
-                        {
-                            inventory.sku_erp = item.sku_erp;
-                            inventory.bodega = item.bodega;
-                            inventory.inventario_obj = item.inventario_obj;
-                            inventory.sincronizado = false;
-                            inventory.fecha_sincronizacion = null;
+                        // Extrae el inventory_item_id del JSON variantes_obj
+                        var inventoryItemId = JsonDocument.Parse(variante.variante_obj)
+                            .RootElement.GetProperty("inventory_item_id").GetInt64();
 
-                            updatedInventories.Add(inventory);
+                        // Calcula el valor de available
+                        var available = item.f400_cant_existencia_1 - item.f400_cant_comprometida_1 - item.f400_cant_pos_1;
+
+                        // Genera el JSON para inventario_obj
+                        var inventarioObj = new
+                        {
+                            location_id = item.id_location,
+                            inventory_item_id = inventoryItemId.ToString(),
+                            available = available
+                        };
+                        var inventarioObjJson = JsonSerializer.Serialize(inventarioObj);
+
+                        // Busca el inventario existente
+                        var currentInventory = inventarios
+                            .FirstOrDefault(x => x.id_variante == variante.id_variante.ToString() && x.bodega == item.f150_id);
+
+                        if (currentInventory == null)
+                        {
+                            // Si no existe, crea un nuevo inventario
+                            newInventories.Add(new Inventarios
+                            {
+                                bodega = item.f150_id,
+                                id_variante = variante.id_variante.ToString(),
+                                inventario_obj = inventarioObjJson,
+                                sku_erp = item.f121_id_barras_principal
+                            });
+                        }
+                        else if (
+                            currentInventory.sku_erp != item.f121_id_barras_principal ||
+                            currentInventory.bodega != item.f150_id ||
+                            currentInventory.inventario_obj != inventarioObjJson)
+                        {
+                            // Si existe y hay cambios, actualiza el inventario
+                            currentInventory.sku_erp = item.f121_id_barras_principal;
+                            currentInventory.bodega = item.f150_id;
+                            currentInventory.inventario_obj = inventarioObjJson;
+                            currentInventory.sincronizado = false;
+                            currentInventory.fecha_sincronizacion = null;
+
+                            updatedInventories.Add(currentInventory);
                         }
                     }
                 }

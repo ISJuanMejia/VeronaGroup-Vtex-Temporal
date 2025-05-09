@@ -103,61 +103,23 @@ BEGIN TRY
         )'
     );
 
-    DECLARE @inventario_a_actualizar TABLE (
-        cantidad DECIMAL(18, 2),
-        codigo_barras VARCHAR(20),
-        bodega VARCHAR(20)
-    );
-
-    INSERT INTO @inventario_a_actualizar
-    SELECT 
-        CASE
-            WHEN
-                (CAST(f400_cant_existencia_1 AS DECIMAL(18, 2)) - 
-                (CAST(f400_cant_comprometida_1 AS DECIMAL(18, 2)) + 
-                 CAST(f400_cant_pos_1 AS DECIMAL(18, 2)))) IS NULL
-                THEN 0
-            ELSE    
-                (CAST(f400_cant_existencia_1 AS DECIMAL(18, 2)) - 
-                (CAST(f400_cant_comprometida_1 AS DECIMAL(18, 2)) + 
-                 CAST(f400_cant_pos_1 AS DECIMAL(18, 2))))
-        END AS cantidad,
-        f121_id_barras_principal AS codigo_barras,
-        f150_id AS bodega
+    SELECT
+        f400_cant_existencia_1      =   ISNULL(f400_cant_existencia_1, 0)
+        ,f400_cant_comprometida_1   =   ISNULL(f400_cant_comprometida_1, 0)
+        ,f400_cant_pos_1            =   ISNULL(f400_cant_pos_1, 0)
+        ,f121_id_barras_principal
+        ,f150_id
+        ,id_location = 
+            CASE
+                WHEN f150_id = @IdBodegaERP_1 THEN @IdBodegaShopify_1
+                WHEN f150_id = @IdBodegaERP_2 THEN @IdBodegaShopify_2
+            END
     FROM @t121 AS t121
     INNER JOIN @t400 AS t400 ON t121.f121_rowid = t400.f400_rowid_item_ext
     INNER JOIN @t150 AS t150 ON 
         t400.f400_rowid_item_ext = t121.f121_rowid
         AND
-        t400.f400_rowid_bodega = t150.f150_rowid;
-
-    SELECT DISTINCT 
-        JSON_VALUE(variante_obj, '$.inventory_item_id') AS inventory_item_id,
-        JSON_VALUE(variante_obj, '$.barcode') AS barcode,
-        iaa.cantidad,
-        CASE
-            WHEN iaa.bodega = @IdBodegaERP_1 THEN @IdBodegaShopify_1
-            WHEN iaa.bodega = @IdBodegaERP_2 THEN @IdBodegaShopify_2
-        END AS id_location,
-        iaa.bodega AS bodega,
-        JSON_VALUE(variante_obj, '$.id') AS id_variante,
-        (
-            JSON_QUERY(
-                (
-                    SELECT
-                        CASE
-                            WHEN iaa.bodega = @IdBodegaERP_1 THEN @IdBodegaShopify_1
-                            WHEN iaa.bodega = @IdBodegaERP_2 THEN @IdBodegaShopify_2
-                        END AS location_id,
-                        JSON_VALUE(variante_obj, '$.inventory_item_id') AS inventory_item_id,
-                        iaa.cantidad AS available
-                    FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
-                )
-            )
-        ) AS inventario_obj
-    FROM @inventario_a_actualizar AS iaa
-    INNER JOIN variantes AS v ON 
-        iaa.codigo_barras = JSON_VALUE(variante_obj, '$.barcode');
+        t400.f400_rowid_bodega = t150.f150_rowid
 END TRY
 BEGIN CATCH
     DECLARE @ErrorMessage NVARCHAR(4000) = ERROR_MESSAGE();
