@@ -96,7 +96,7 @@ namespace Shopify.Satelite
                         break;
 
                     //  *   General
-                    //Reinicia el número de intentos de los productos que no se han podido sincronizar
+                    //Reinicia el número de intentos de los pedidos que no se han podido sincronizar
                     case 5068:
                         await _products.ResetAttempts(_unitOfWork);
                         break;
