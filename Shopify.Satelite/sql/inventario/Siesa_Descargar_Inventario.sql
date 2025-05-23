@@ -1,11 +1,11 @@
 /** THERMOS - DESCARGA DE INVENTARIO DESDE SIESA **/
-DECLARE @json NVARCHAR(MAX);
-DECLARE @conexion VARCHAR(200);
-DECLARE @bd VARCHAR(200);
-DECLARE @IdBodegaERP_1 VARCHAR(5) = 'BD024';
-DECLARE @IdBodegaERP_2 VARCHAR(5) = 'BD027';
-DECLARE @IdBodegaShopify_1 VARCHAR(20) = '78007632091';
-DECLARE @IdBodegaShopify_2 VARCHAR(20) = '81639637211';
+DECLARE @json       NVARCHAR(MAX);
+DECLARE @conexion   VARCHAR(200);
+DECLARE @bd         VARCHAR(200);
+DECLARE @IdBodegaERP_1      VARCHAR(5) = 'BD024';
+DECLARE @IdBodegaERP_2      VARCHAR(5) = 'BD027';
+DECLARE @IdBodegaShopify_1  VARCHAR(20) = '78007632091';
+DECLARE @IdBodegaShopify_2  VARCHAR(20) = '81639637211';
 
 BEGIN TRY
     SELECT TOP 1 
@@ -104,12 +104,12 @@ BEGIN TRY
     );
 
     SELECT
-        f400_cant_existencia_1      =   ISNULL(f400_cant_existencia_1, 0)
-        ,f400_cant_comprometida_1   =   ISNULL(f400_cant_comprometida_1, 0)
-        ,f400_cant_pos_1            =   ISNULL(f400_cant_pos_1, 0)
-        ,f121_id_barras_principal
-        ,f150_id
-        ,id_location = 
+        f400_cant_existencia_1      =   CAST(ISNULL(f400_cant_existencia_1, 0) AS INT),
+        f400_cant_comprometida_1    =   CAST(ISNULL(f400_cant_comprometida_1, 0) AS INT),
+        f400_cant_pos_1             =   CAST(ISNULL(f400_cant_pos_1, 0) AS INT),
+        f121_id_barras_principal,
+        f150_id,
+        id_location                 = 
             CASE
                 WHEN f150_id = @IdBodegaERP_1 THEN @IdBodegaShopify_1
                 WHEN f150_id = @IdBodegaERP_2 THEN @IdBodegaShopify_2

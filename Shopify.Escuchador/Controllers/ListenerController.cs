@@ -86,7 +86,6 @@ namespace DidiFood.Escuchador.Controllers
                     {
                         _unidadTrabajo.DbContext.ChangeTracker.Clear();
                         string orderId = idElement.GetRawText(); // Usa GetRawText para IDs largos
-                        var orden = await _unidadTrabajo.transaccionesOrdenes.WhereAsync(x => x.id_orden == orderId);
                         var trans = new TransaccionesOrdenes
                         {
                             id_orden = orderId,
