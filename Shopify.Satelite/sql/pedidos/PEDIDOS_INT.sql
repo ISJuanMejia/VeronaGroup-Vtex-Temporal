@@ -1,4 +1,68 @@
 /** THERMOS - CREACIÓN DE PEDIDOS **/
+/*
+	============================================================================
+	THERMOS - CREACIÓN DE PEDIDOS (PEDIDOS_INT.sql)
+	----------------------------------------------------------------------------
+	Descripción:
+	-------------
+	Este procedimiento realiza la integración de pedidos provenientes de Shopify 
+	hacia el sistema interno de Thermos. El proceso incluye la validación, 
+	transformación y preparación de la información de los pedidos para su 
+	posterior procesamiento en el sistema ERP.
+
+	Funcionalidad principal:
+	------------------------
+	1. Obtiene las órdenes pendientes de integración desde la tabla 'ordenes', 
+	   excluyendo aquellas ya creadas en el sistema destino.
+	2. Actualiza el estado de las órdenes procesadas.
+	3. Para cada orden:
+		- Extrae y transforma la información relevante del pedido en formato JSON.
+		- Determina el cliente asociado, sucursal, tipo de cliente y fechas de entrega.
+		- Procesa los movimientos de inventario asociados a los productos del pedido, 
+		  considerando descuentos, obsequios y asignación de bodegas.
+		- Valida y agrega los cargos por envío si existen.
+		- Procesa y clasifica los descuentos aplicados a nivel de línea o global.
+		- Prepara la estructura final del pedido en formato JSON para su integración.
+	4. Maneja errores mediante TRY/CATCH, devolviendo información detallada en caso de fallo.
+
+	Tablas temporales utilizadas:
+	-----------------------------
+	- @final: Almacena el resultado final de cada pedido procesado.
+	- @tmpDescuento: Guarda información de descuentos por línea.
+	- @OrdenesCreadas: Identifica órdenes ya integradas.
+	- @UnidadItems: Relaciona códigos de barras con unidades de medida.
+	- @Pedidos: Encabezados de los pedidos a integrar.
+	- @Movimientos: Detalle de movimientos de inventario por pedido.
+	- @ShippingLines: Información de cargos por envío.
+	- @Ordenes: Órdenes a procesar en el ciclo principal.
+
+	Consideraciones:
+	----------------
+	- El proceso utiliza OPENROWSET para consultar información en bases de datos remotas.
+	- Se emplean funciones JSON para extraer y manipular datos provenientes de Shopify.
+	- El procedimiento está diseñado para ser ejecutado en modo transaccional, 
+	  asegurando la consistencia de los datos.
+	- Incluye lógica para el manejo de obsequios, descuentos y cargos por envío.
+
+	Parámetros y variables clave:
+	-----------------------------
+	- @idDocumento, @descripcion: Identificadores del proceso.
+	- @conexion, @base_datos: Información de conexión a la base de datos destino.
+	- @IdSucursal, @TipoClienteFactura, @id_bodega_principal, @id_bodega_preventa: 
+	  Parámetros de configuración para la integración.
+	- @NumDiasEntrega: Días estimados de entrega.
+	- @IdMotivoProducto, @IdMotivoObsequio, @IdMotivoFlete: Motivos para movimientos de inventario.
+	- @ListaPrecioProducto, @ListaPrecioFlete: Listas de precios aplicables.
+	- @IdClientePredeterminado: Cliente por defecto en caso de no encontrar información válida.
+
+	Salida:
+	-------
+	- Devuelve un conjunto de resultados en formato JSON con la estructura de pedidos 
+	  listos para ser integrados en el sistema ERP.
+	- En caso de error, retorna información detallada del mismo.
+
+	============================================================================
+*/
 SET XACT_ABORT ON;
 
 BEGIN TRY
@@ -41,7 +105,7 @@ BEGIN TRY
 	DECLARE @IdClientePredeterminado	VARCHAR(40)		=	'222222222222'
     DECLARE @IndObsequio                INT             =   0   
     DECLARE @IndImpuestoAsumidoProducto INT             =   0
-	DECLARE @IndImpuestoAsumidoObsequio INT             =   0
+	DECLARE @IndImpuestoAsumidoObsequio INT             =   1
 	
 	DECLARE	@OrdenesCreadas	TABLE	(
 		f430_num_docto_referencia	VARCHAR(50)
@@ -87,6 +151,21 @@ BEGIN TRY
 		)'
 	)
 
+	DECLARE	@inventario_erp	TABLE	(
+		id_variante	NVARCHAR(30)
+		,sku_erp	NVARCHAR(30)
+		,disponible	INT
+		,bodega_erp	NVARCHAR(10)
+	)
+
+	INSERT INTO @inventario_erp
+	SELECT
+		id_variante
+		,sku_erp
+		,disponible = CONVERT(INT,JSON_VALUE(inventario_obj, '$.available'))
+		,bodega
+	FROM inventarios
+
 	DECLARE @Pedidos	TABLE (
 		f430_id_fecha				VARCHAR(8)
 		,f430_id_tercero_fact		VARCHAR(40)
@@ -105,6 +184,7 @@ BEGIN TRY
 		id_movimiento			VARCHAR(50)
 		,f431_nro_registro		INT
 		,f431_codigo_barras		VARCHAR(50)
+		,inventario_bodega_erp	INT
 		,f431_id_bodega			VARCHAR(5)
 		,f431_id_motivo			VARCHAR(2)
 		,f431_ind_obsequio		INT
@@ -136,11 +216,11 @@ BEGIN TRY
 		id_estado	=	2
 		AND
 		intentos	<=	3 
-		AND 
-		oc.f430_num_docto_referencia	IS NULL 
+		AND
+		oc.f430_num_docto_referencia	IS NULL
 	/*
 		AND 
-		id_orden	IN ('THM-1895','THM-1896','THM-1897','THM-1898','THM-1899')
+		id_orden	IN ('THM-1939','THM-1957','THM-1958','THM-1960')
 	*/
  
 	UPDATE ordenes
@@ -232,7 +312,6 @@ BEGIN TRY
 			,f430_num_docto_referencia	=	@order
 			,f430_referencia			=	''
 			,f430_notas					=	@order
-
 		/*	
 			* Movimiento
 		*/
@@ -240,12 +319,8 @@ BEGIN TRY
 			SELECT
 				id_movimiento			=	JSON_VALUE(LineItems.value, '$.id')
 				,f431_codigo_barras		=	ISNULL(v.sku_erp, '')
-				,f431_id_bodega			=
-					CASE	
-						WHEN CONVERT(INT, JSON_VALUE(i.inventario_obj, '$.available')) - CONVERT(INT, JSON_VALUE(LineItems.value, '$.quantity')) > 0 
-							THEN @id_bodega_principal
-						ELSE @id_bodega_preventa	
-					END
+				,inventario_bodega_erp	=	I.disponible - CONVERT(INT, JSON_VALUE(LineItems.value, '$.quantity'))
+				,f431_id_bodega			=	@id_bodega_principal
 				,f431_id_motivo			=
 					CASE
 						WHEN 
@@ -431,11 +506,11 @@ BEGIN TRY
 				ON	v.id_variante				=	JSON_VALUE(LineItems.value, '$.variant_id')
 			LEFT JOIN	@UnidadItems	AS	ui	
 				ON	ui.f121_id_barras_principal =	v.sku_erp
-			LEFT JOIN	inventarios		AS	i	
+			LEFT JOIN	@inventario_erp		AS	i	
 				ON	
-					i.id_variante				=	v.id_variante
+					I.id_variante				=	v.id_variante
 					AND
-					i.bodega					=	@id_bodega_principal
+					I.bodega_erp					=	@id_bodega_principal
 		)
 
 		INSERT INTO @Movimientos
@@ -443,6 +518,7 @@ BEGIN TRY
 			id_movimiento			=	id_movimiento
 			,f431_nro_registro		=	ROW_NUMBER() OVER (ORDER BY id_movimiento, f431_id_bodega)
 			,f431_codigo_barras		=	f431_codigo_barras
+			,inventario_bodega_erp	=	inventario_bodega_erp
 			,f431_id_bodega			=	f431_id_bodega
 			,f431_id_motivo			=	f431_id_motivo
 			,f431_ind_obsequio		=	f431_ind_obsequio
@@ -454,6 +530,21 @@ BEGIN TRY
 			,f431_precio_unitario	=	f431_precio_unitario
 			,f431_ind_impto_asumido	=	f431_ind_impto_asumido
 		FROM Movs
+
+		UPDATE M
+		SET M.f431_id_bodega = @id_bodega_preventa
+		FROM @Movimientos	AS	M
+			LEFT JOIN @inventario_erp	AS	I	
+				ON 
+					I.sku_erp		=	M.f431_codigo_barras 
+					AND
+					I.bodega_erp	=	@id_bodega_preventa
+		WHERE 
+			M.inventario_bodega_erp	<	0 
+			AND
+			(
+				I.disponible - M.f431_cant_pedida_base	>=	0
+			)
 
 		UPDATE 
 			Inv
@@ -490,6 +581,7 @@ BEGIN TRY
 				id_movimiento			=	'0'
 				,f431_nro_registro		=	0
 				,f431_codigo_barras 	=	@IdFlete
+				,inventario_bodega_erp	=	0
 				,f431_id_bodega			=	@id_bodega_principal
 				,f431_id_motivo			=	@IdMotivoFlete
 				,f431_ind_obsequio		=	@IndObsequio
