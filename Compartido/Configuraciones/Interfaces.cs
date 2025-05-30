@@ -30,7 +30,7 @@ namespace Compartido.Configuraciones
         public static DateTime fechaInicioProceso = DateTime.Now;
         public static List<Transaccion> _Transacciones = new List<Transaccion>();
         public GestionarLogRq? _GestionarLogRq;
-        public RestClient client = new RestClient(Configuracion.Ambiente(Configuracion.AmbienteConnekta.Qa));
+        public RestClient client = new RestClient(Configuracion.Ambiente(Configuracion.AmbienteConnekta.Produccion));
 
         public List<Query> GetOflineInterfaceConfig(int id_interface)
         {

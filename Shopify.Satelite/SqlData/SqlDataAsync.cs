@@ -72,6 +72,7 @@ namespace Shopify.Satelite.SqlData
                 using var command = conn.CreateCommand();
                 command.CommandText = query;
                 command.CommandType = CommandType.Text;
+                command.CommandTimeout = 90; // Tiempo de espera de 90 segundos
 
                 if (conn.State != ConnectionState.Open)
                 {
@@ -79,7 +80,7 @@ namespace Shopify.Satelite.SqlData
                 }
 
                 using var reader = await command.ExecuteReaderAsync();
-                 dataTable.Load(reader);
+                dataTable.Load(reader);
                 conn.Close();
             }
             catch (Exception ex)

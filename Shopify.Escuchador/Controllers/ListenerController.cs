@@ -37,7 +37,7 @@ namespace DidiFood.Escuchador.Controllers
                     {
                         _unidadTrabajo.DbContext.ChangeTracker.Clear();
                         string orderId = idElement.GetRawText(); // Usa GetRawText para IDs largos
-                        var orden =await _unidadTrabajo.ordenes.WhereAsync(x => x.id_orden == orderId);
+                        var orden = await _unidadTrabajo.ordenes.WhereAsync(x => x.id_orden == orderId);
                         if (!orden.Any())
                         {
                             var order = new Ordenes
@@ -86,18 +86,13 @@ namespace DidiFood.Escuchador.Controllers
                     {
                         _unidadTrabajo.DbContext.ChangeTracker.Clear();
                         string orderId = idElement.GetRawText(); // Usa GetRawText para IDs largos
-                        var orden = await _unidadTrabajo.transaccionesOrdenes.WhereAsync(x => x.id_orden == orderId);
-                        if (!orden.Any())
+                        var trans = new TransaccionesOrdenes
                         {
-                            var trans = new TransaccionesOrdenes
-                            {
-                                id_orden = orderId,
-                                transaccion_obj = data, // Guarda el JSON completo como string
-                            };
-
-                            await _unidadTrabajo.transaccionesOrdenes.AddAsync(trans);
-                            await _unidadTrabajo.SaveChangesAsync();
-                        }
+                            id_orden = orderId,
+                            transaccion_obj = data, // Guarda el JSON completo como string
+                        };
+                        await _unidadTrabajo.transaccionesOrdenes.AddAsync(trans);
+                        await _unidadTrabajo.SaveChangesAsync();
                         return Ok();
                     }
                     else
