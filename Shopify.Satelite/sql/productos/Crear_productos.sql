@@ -55,7 +55,6 @@ SELECT TOP 1
 	@conexion   =   cadena_conexion
 	,@bd        =   base_datos 
 FROM conexiones
-WHERE id = 2
 
 /*	t117	-	Extensiones Detalle 1	*/
 
@@ -161,6 +160,10 @@ EXEC('
 				,f121_id_cia
 				,f121_id_barras_principal
 			FROM	' + @bd + '.dbo.t121_mc_items_extensiones
+            WHERE
+                f121_fecha_actualizacion    >   ''''' + @FechaInicio + '''''
+                OR
+                f121_fecha_creacion         >   ''''' + @FechaInicio + '''''
 		''
 	)
 ')

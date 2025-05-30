@@ -18,7 +18,6 @@ SELECT TOP 1
     @conexion   =   cadena_conexion
     ,@bd        =   base_datos 
 FROM conexiones
-WHERE Id = 2
 
 DELETE @final
 

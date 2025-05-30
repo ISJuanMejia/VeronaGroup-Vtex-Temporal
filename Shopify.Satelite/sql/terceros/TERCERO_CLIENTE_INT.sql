@@ -25,6 +25,8 @@ DECLARE @DefaultClientId		VARCHAR(30)	=	'222222222222'
 DECLARE @Tercero TABLE (
 	F200_ID					NVARCHAR(15)
 	,F200_NIT				NVARCHAR(25)
+	,F200_ID_TIPO_IDENT		NVARCHAR(1)
+	,F200_IND_TIPO_TERCERO	NVARCHAR(1)
 	,F200_RAZON_SOCIAL		NVARCHAR(100)
 	,F200_APELLIDO1			NVARCHAR(29)
 	,F200_APELLIDO2			NVARCHAR(29)
@@ -65,7 +67,7 @@ DECLARE	@Ordenes	TABLE(
 	)
 
 INSERT INTO @Ordenes
-SELECT 
+SELECT
 	id_orden
 	,orden_obj
 FROM ordenes 
@@ -73,9 +75,11 @@ WHERE
 	id_estado	=	1
 	AND
 	intentos	<=	3
---	AND 
---	id_orden	=	'#9999'
- 
+/*
+	AND 
+	id_orden IN ('THM-1671', 'THM-1672')
+*/
+
 SET @total = (SELECT COUNT(*) FROM @Ordenes);
 
 WHILE @counter <= @total
@@ -127,27 +131,37 @@ BEGIN
 			WHEN 
 				TRY_CAST(
 					REPLACE(
-						JSON_VALUE(
-							@json
-							, '$.billing_address.company'
+						dbo.fn_KeepNumbersHyphen(
+							JSON_VALUE(
+								@json
+								, '$.billing_address.company'
+							)
 						)
 						, '-'
 						, ''
 					) AS DECIMAL(30,0)
 				) IS NOT NULL 
-				THEN JSON_VALUE(@json, '$.billing_address.company')
+				THEN
+					dbo.fn_KeepNumbersHyphen(
+						JSON_VALUE(@json, '$.billing_address.company')
+					)
 			WHEN 
 				TRY_CAST(
 					REPLACE(
-						JSON_VALUE(
-							@json
-							, '$.customer.default_address.company'
+						dbo.fn_KeepNumbersHyphen(
+							JSON_VALUE(
+								@json
+								, '$.customer.default_address.company'
+							)
 						)
 						, '-'
 						, ''
 					) AS DECIMAL(30,0)
 				) IS NOT NULL 
-				THEN JSON_VALUE(@json, '$.customer.default_address.company')
+				THEN
+					dbo.fn_KeepNumbersHyphen(
+						JSON_VALUE(@json, '$.customer.default_address.company')
+					)
 			ELSE @DefaultClientId
 		END;
 
@@ -376,11 +390,13 @@ BEGIN
 	SELECT
 		F200_ID					=	LEFT(@F200_ID, 15)
 		,F200_NIT				=	LEFT(@F200_ID, 25)
+		,F200_ID_TIPO_IDENT		=	@TipoIdentificacion
+		,F200_IND_TIPO_TERCERO	=	@IndTipoTercero	
 		,F200_RAZON_SOCIAL		=	@F200_RAZON_SOCIAL
 		,F200_APELLIDO1			=	@F200_APELLIDO1
 		,F200_APELLIDO2			=	@F200_APELLIDO2
 		,F200_NOMBRES			=	@F200_NOMBRE
-		,F015_CONTACTO			=	@F200_RAZON_SOCIAL
+		,F015_CONTACTO			=	LEFT(@F200_RAZON_SOCIAL, 50)
 		,F015_DIRECCION1		=	@F015_DIRECCION1
 		,F015_DIRECCION2		=	@F015_DIRECCION2
 		,F015_DIRECCION3		=	@F015_DIRECCION3
@@ -398,7 +414,7 @@ BEGIN
 		F201_ID_TERCERO				=	@F200_ID
 		,F201_ID_SUCURSAL			=	@IdSucursal
 		,F201_DESCRIPCION_SUCURSAL	=	LEFT(@F200_RAZON_SOCIAL, 40)
-		,F015_CONTACTO				=	@F200_RAZON_SOCIAL
+		,F015_CONTACTO				=	LEFT(@F200_RAZON_SOCIAL, 50)
 		,F015_DIRECCION1			=	@F015_DIRECCION1
 		,F015_DIRECCION2			=	@F015_DIRECCION2
 		,F015_DIRECCION3			=	@F015_DIRECCION3
