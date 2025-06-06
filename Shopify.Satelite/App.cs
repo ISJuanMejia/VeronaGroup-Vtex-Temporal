@@ -18,7 +18,7 @@ namespace Shopify.Satelite
         SendERP _erpWebServicesProcess = new();
         ErpProcess _erpProcess = new();
         CarriesProccess _carriesProccess = new();
-        
+
 
         public App(UnitOfWork unitOfWork)
         {
@@ -55,48 +55,66 @@ namespace Shopify.Satelite
                 // _Interfaces.Obtener();
                 switch (argumento)
                 {
-                    //Descargar los parametros y los queries de Connekta
+                    // Descarga los parámetros y queries necesarios para la integración con Connekta.
                     case 2503:
                         _parametrosSistema.DescargarConfiguracionesSistema();
                         break;
-                    //Obtener los productos y sus variantes desde Shopify hacía la base de datos de la integración
-                    case 2496:
-                        await _products.ProductRequest(_unitOfWork);
-                        break;
-                    //Crear productos desde el ERP hacía Shopify
-                    case 2500:
-                        await _products.ProductAdd(_unitOfWork, _execSqlData, argumento);
-                        break;
-                    //Ejecuta peticiones desde la Base de datos de la integración hacía Connekta
-                    case 2498:
-                        await _erpWebServicesProcess.syncErp(_unitOfWork, _execSqlData, argumento);
-                        break;
-                    //Obtener las ubicaciones desde los maestros del ERP
+
+                    //  *   De Siesa -> Integración
+                    // Obtiene las ubicaciones desde los maestros del ERP y las almacena en la base de datos de integración.
                     case 2504:
                         await _erpProcess.BulkProcess(_unitOfWork, argumento, _execSqlData, "Carga locaciones desde siesa");
                         break;
+
                     //Obtener el inventario de los items y sus extenciones desde el ERP
                     case 3626:
                         await _products.InventoryDownload(_unitOfWork, _execSqlData, argumento);
                         break;
+
                     //Obtener los precios de los items y sus extenciones desde el ERP
                     case 2505:
                         await _erpProcess.BulkProcess(_unitOfWork, argumento, _execSqlData, "Carga precios desde siesa");
                         break;
+
+                    //  *   De Shopify -> Integración
+                    //Obtener los productos y sus variantes desde Shopify hacía la base de datos de la integración
+                    case 2496:
+                        await _products.ProductRequest(_unitOfWork);
+                        break;
+
+
+                    //  *   De integración -> Siesa
+                    //Ejecuta peticiones desde la Base de datos de la integración hacía Connekta
+                    case 2498:
+                        await _erpWebServicesProcess.syncErp(_unitOfWork, _execSqlData, argumento);
+                        break;
+
+                    //  *   De integración -> Shopify
+                    //Crear productos desde el ERP hacía Shopify
+                    case 2500:
+                        await _products.ProductAdd(_unitOfWork, _execSqlData, argumento);
+                        break;
+
                     //Actualiza el inventario de productos y variantes desde la base de datos de la integración hacía Shopify
                     case 2497:
                         await _products.InventoryUpdate(_unitOfWork);
                         break;
+
                     //Actualiza los precios de los productos y variantes desde la base de datos de la integración hacía Shopify
                     case 2499:
                         await _products.PriceUpdate(_unitOfWork);
                         break;
+
+
+                    //  *   De integración -> Coordinadora
+                    //Integra los pedidos de Shopify con Coordinadora
                     case 2502:
-                        await _carriesProccess.CoordinadoraShippingProccess(_unitOfWork, _execSqlData,argumento);
+                        await _carriesProccess.CoordinadoraShippingProccess(_unitOfWork, _execSqlData, argumento);
                         break;
 
+
                     //  *   General
-                    //Reinicia el número de intentos de los pedidos que no se han podido sincronizar
+                    //Reinicia el número de intentos de los productos que no se han podido sincronizar
                     case 5068:
                         await _products.ResetAttempts(_unitOfWork);
                         break;

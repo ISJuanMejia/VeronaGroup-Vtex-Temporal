@@ -1,4 +1,4 @@
-/*  ONE HALF    -   COORDINADORA */
+/*  THERMOS    -   COORDINADORA */
 
 /*  Configuración de parametros */
 
@@ -7,7 +7,7 @@
     */
     DECLARE @batch_size         INT             =   5; --  *   ->  Cuantas guias se traen por petición
     DECLARE @fecha              VARCHAR(10)     =   FORMAT(GETDATE(), 'yyyy-MM-dd')
-    DECLARE @valor_declarado    INT             =   33000;
+    DECLARE @valor_declarado    INT             =   30000;
     /*
         *   Declara una variable para especificar el tipo de código de cuenta para el envío:
         *       1   ->   Cuenta corriente
@@ -23,7 +23,7 @@
         *       3   ->  Documentos
         *       6   ->  Paquetes de 3-5 Kg
     */
-    DECLARE @codigo_producto    INT             =   2;
+    DECLARE @codigo_producto    INT             =   6;
     /*
         *   Declara una variable para especificar el tipo de nivel de servicio para el envío:
         *       1   ->  Estándar
@@ -39,19 +39,19 @@
         *       IMPRESO     ->  Se registra la guia, se genera el codigo remision y el PDF.
     */
     DECLARE @estado             VARCHAR(10)     =   'IMPRESO';
-    DECLARE @usuario            VARCHAR(255)    =   'lavie.ws';
-    DECLARE @clave              VARCHAR(255)    =   '2fad727c0344b0489da098c89706efc841bc9dff0f01f800f95a72701d47315c';
+    DECLARE @usuario            VARCHAR(255)    =   'thermos.ws';
+    DECLARE @clave              VARCHAR(255)    =   'dcb6f5a49a1fc495015a0864c4287da94c5ace22316115dde1efc0b1d7750e9e';
 
     /*
         *   REMITENTE
     */
-    DECLARE @id_cliente             INT             =   34708;
+    DECLARE @id_cliente             INT             =   28389;
     DECLARE @id_remitente           INT             =   0;
-    DECLARE @nit_remitente          VARCHAR(10)     =   '901388728';
-    DECLARE @nombre_remitente       VARCHAR(255)    =   'La Vie Colombia S.A.S.';
-    DECLARE @direccion_remitente    VARCHAR(255)    =   'Calle 15 # 35 - 01 edificio C34 OFC. 301A';
-    DECLARE @telefono_remitente     VARCHAR(15)     =   '3126333444';
-    DECLARE @ciudad_remitente       VARCHAR(255)    =   '05001000'; -- * Medellín
+    DECLARE @nit_remitente          VARCHAR(10)     =   '900363191';
+    DECLARE @nombre_remitente       VARCHAR(255)    =   'Thermos S.A.S. CEDI Funza';
+    DECLARE @direccion_remitente    VARCHAR(255)    =   'Via Funza - Siberia KM 3.3 Parque industrial Santa Lucia - Bodega 16A';
+    DECLARE @telefono_remitente     VARCHAR(15)     =   '3134079526';
+    DECLARE @ciudad_remitente       VARCHAR(255)    =   '25286000'; -- * Funza (Cundinamarca)
 
     /*
         *   DESTINATARIO
@@ -62,10 +62,10 @@
         *   DETALLE GUÍA
     */
     DECLARE @ubl        INT =   0;
-    DECLARE @alto       INT =   1;
+    DECLARE @alto       INT =   4;
     DECLARE @ancho      INT =   50;
     DECLARE @largo      INT =   50;
-    DECLARE @peso       INT =   1;
+    DECLARE @peso       INT =   3;
     DECLARE @unidades   INT =   1;
 
 
@@ -166,7 +166,7 @@ SELECT TOP (@batch_size)
                         ,[nivel_servicio]           =   @nivel_servicio
                         ,[linea]                    =   ''
                         ,[contenido]                =   @contenido
-                        ,[referencia]               =   JSON_VALUE(o.orden_obj, '$.name')
+                        ,[referencia]               =   CONCAT('Pedido ', JSON_VALUE(o.orden_obj, '$.name'))
                         ,[observaciones]            =   @observaciones 
                         ,[estado]                   =   @estado
                         ,[detalle]                  =   
