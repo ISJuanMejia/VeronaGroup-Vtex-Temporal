@@ -166,98 +166,99 @@ namespace DidiFood.Escuchador.Controllers
         [HttpPost("receiveProducts")]
         public async Task<IActionResult> PostProducts()
         {
-            using StreamReader stream = new StreamReader(Request.Body);
-            var data = await stream.ReadToEndAsync();
-            _fileService.CreateFileInRoot("products", data);
-            using (JsonDocument doc = JsonDocument.Parse(data))
+            try
             {
-                JsonElement root = doc.RootElement;
+                using var stream = new StreamReader(Request.Body);
+                var data = await stream.ReadToEndAsync();
+                await _fileService.CreateFileInRoot("products", data);
 
-                // Valida si el JSON contiene la propiedad "id"
-                if (root.TryGetProperty("id", out JsonElement idElement))
-                {
-                    _unidadTrabajo.DbContext.ChangeTracker.Clear();
-                    string productId = idElement.GetRawText().Replace("\"", "");
-                    if (long.TryParse(productId, out long productIdLong))
-                    {
-                        var product = await _unidadTrabajo.productos.FirstOrDefaultAsync(x => x.id_producto == productIdLong);
+                using var doc = JsonDocument.Parse(data);
+                var root = doc.RootElement;
 
-                        if (product != null)
-                        {
-                            // Si existe, actualiza el producto
-                            product.producto_obj = data;
-                            await _unidadTrabajo.productos.UpdateAsync(product);
-
-                            foreach (var variant in root.GetProperty("variants").EnumerateArray())
-                            {
-                                var v = new Variantes
-                                {
-                                    id_variante = variant.GetProperty("id").GetInt64(),
-                                    id_producto = variant.GetProperty("product_id").GetInt64(),
-                                    sku_erp = variant.GetProperty("barcode").GetString() ?? variant.GetProperty("sku").GetString(),
-                                    variante_obj = variant.ToString(),
-                                    sincronizado = true,
-                                    fecha_sincronizacion = DateTime.Now
-                                };
-
-                                var existingVariant = await _unidadTrabajo.variantes.FirstOrDefaultAsync(x => x.id_variante == v.id_variante);
-                                if (existingVariant == null)
-                                {
-                                    await _unidadTrabajo.variantes.AddAsync(v);
-                                }
-                                else if (existingVariant.sku_erp != v.sku_erp || existingVariant.variante_obj != v.variante_obj)
-                                {
-                                    v.id = existingVariant.id;
-                                    await _unidadTrabajo.variantes.UpdateAsync(v);
-                                }
-                            }
-                        }
-                        else
-                        {
-                            // Si no existe, lo crea
-                            var newProduct = new Productos
-                            {
-                                id_producto = productIdLong,
-                                id_tienda = 1,
-                                fecha_sincronizacion = DateTime.Now,
-                                producto_obj = data,
-                                sincronizado = true
-                            };
-                            await _unidadTrabajo.productos.AddAsync(newProduct);
-
-                            foreach (var variant in root.GetProperty("variants").EnumerateArray())
-                            {
-                                var v = new Variantes
-                                {
-                                    id_variante = variant.GetProperty("id").GetInt64(),
-                                    id_producto = variant.GetProperty("product_id").GetInt64(),
-                                    sku_erp = variant.GetProperty("barcode").GetString() ?? variant.GetProperty("sku").GetString(),
-                                    variante_obj = variant.ToString(),
-                                    sincronizado = true,
-                                    fecha_sincronizacion = DateTime.Now
-                                };
-
-                                var existingVariant = await _unidadTrabajo.variantes.FirstOrDefaultAsync(x => x.id_variante == v.id_variante);
-                                if (existingVariant == null)
-                                {
-                                    await _unidadTrabajo.variantes.AddAsync(v);
-                                }
-                            }
-                        }
-                        await _unidadTrabajo.SaveChangesAsync();
-                    }
-                    else
-                    {
-                        return BadRequest("El campo 'id' no es un número válido.");
-                    }
-                }
-                else
+                if (!root.TryGetProperty("id", out JsonElement idElement))
                 {
                     return BadRequest("El JSON no contiene un campo 'id'.");
                 }
+
+                var productId = idElement.GetRawText().Replace("\"", "");
+                if (!long.TryParse(productId, out long productIdLong))
+                {
+                    return BadRequest("El campo 'id' no es un número válido.");
+                }
+
+                _unidadTrabajo.DbContext.ChangeTracker.Clear();
+
+                await UpsertProduct(productIdLong, data, root);
+                await _unidadTrabajo.SaveChangesAsync();
+
+                return Ok();
+            }
+            catch (Exception ex)
+            {
+                await _fileService.CreateFileInRoot("Error", ex.InnerException?.Message ?? ex.Message);
+                return StatusCode(500, "Error interno al procesar el producto");
+            }
+        }
+
+        private async Task UpsertProduct(long productIdLong, string data, JsonElement root)
+        {
+            var product = await _unidadTrabajo.productos.FirstOrDefaultAsync(x => x.id_producto == productIdLong);
+
+            if (product == null)
+            {
+                product = new Productos
+                {
+                    id_producto = productIdLong,
+                    id_tienda = 1,
+                    fecha_sincronizacion = DateTime.Now,
+                    producto_obj = data,
+                    sincronizado = true
+                };
+                await _unidadTrabajo.productos.AddAsync(product);
+            }
+            else
+            {
+                product.producto_obj = data;
+                product.fecha_sincronizacion = DateTime.Now;
+                product.sincronizado = true;
+                await _unidadTrabajo.productos.UpdateAsync(product);
             }
 
-            return Ok();
+            await ProcessVariants(root, productIdLong);
+        }
+
+        private async Task ProcessVariants(JsonElement root, long productIdLong)
+        {
+            var variants = root.GetProperty("variants").EnumerateArray();
+
+            foreach (var variant in variants)
+            {
+                var variantId = variant.GetProperty("id").GetInt64();
+                var v = new Variantes
+                {
+                    id_variante = variantId,
+                    id_producto = productIdLong,
+                    sku_erp = variant.GetProperty("barcode").GetString() ??
+                              variant.GetProperty("sku").GetString(),
+                    variante_obj = variant.ToString(),
+                    sincronizado = true,
+                    fecha_sincronizacion = DateTime.Now
+                };
+
+                var existingVariant = await _unidadTrabajo.variantes
+                    .FirstOrDefaultAsync(x => x.id_variante == v.id_variante);
+
+                if (existingVariant == null)
+                {
+                    await _unidadTrabajo.variantes.AddAsync(v);
+                }
+                else if (existingVariant.sku_erp != v.sku_erp ||
+                         existingVariant.variante_obj != v.variante_obj)
+                {
+                    v.id = existingVariant.id;
+                    await _unidadTrabajo.variantes.UpdateAsync(v);
+                }
+            }
         }
     }
 }
