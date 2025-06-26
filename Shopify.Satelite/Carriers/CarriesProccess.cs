@@ -128,27 +128,40 @@ namespace Shopify.Satelite.Carriers
             {
                 // Obtener la orden de Shopify usando el id_orden
                 var order = await unitOfWork.ordenes.FirstOrDefaultAsync(x => x.id_orden == guias.id_orden);
-
                 if (order != null && order.orden_obj != null)
                 {
                     using (JsonDocument doc = JsonDocument.Parse(order.orden_obj))
                     {
-                        shopifyOrderId = doc.RootElement.GetProperty("id").GetString();
-
+                        shopifyOrderId = doc.RootElement.GetProperty("id").GetInt64().ToString();
                         if (shopifyOrderId != null)
                         {
-
-                            var fulfillmentOrderResponse = await api.GetShopifyAsync($"/orders/{shopifyOrderId}/fulfillment_orders.json");
-
+                            var fulfillmentOrderResponse = await api.GetShopifyAsync($"orders/{shopifyOrderId}/fulfillment_orders.json");
                             fulfillmentOrderResponse.EnsureSuccessStatusCode();
-
                             var fulfillmentOrderResult = await fulfillmentOrderResponse.Content.ReadAsStringAsync();
-
                             var fulfillmentOrderId = string.Empty;
 
                             using (JsonDocument fulfillmentDoc = JsonDocument.Parse(fulfillmentOrderResult))
                             {
-                                fulfillmentOrderId = fulfillmentDoc.RootElement.GetProperty("id").GetString();
+                                JsonElement root = fulfillmentDoc.RootElement;
+                                if (root.TryGetProperty("fulfillment_orders", out JsonElement fulfillmentOrders) &&
+                                    fulfillmentOrders.ValueKind == JsonValueKind.Array &&
+                                    fulfillmentOrders.GetArrayLength() > 0)
+                                {
+                                    JsonElement firstOrder = fulfillmentOrders[0];
+                                    if (firstOrder.TryGetProperty("id", out JsonElement idElement) &&
+                                        idElement.ValueKind == JsonValueKind.Number)
+                                    {
+                                        fulfillmentOrderId = idElement.GetInt64().ToString();
+                                    }
+                                    else
+                                    {
+                                        throw new Exception("No se encontró la propiedad 'id' en el primer fulfillment order.");
+                                    }
+                                }
+                                else
+                                {
+                                    throw new Exception("El array 'fulfillment_orders' está vacío o no existe.");
+                                }
 
                                 var fulfillmentData = new
                                 {
@@ -162,12 +175,12 @@ namespace Shopify.Satelite.Carriers
                                             company = "Coordinadora"
                                         },
                                         line_items_by_fulfillment_order = new[]
-                                    {
-                                        new
                                         {
-                                            fulfillment_order_id = fulfillmentOrderId
+                                            new
+                                                {
+                                                    fulfillment_order_id = fulfillmentOrderId
+                                                }
                                         }
-                                    }
                                     }
                                 };
 
