@@ -152,53 +152,57 @@ namespace Shopify.Satelite.Products
                     try
                     {
                         // Busca la variante correspondiente al SKU
-                        var variante = variantes.FirstOrDefault(v => v.sku_erp == item.f121_id_barras_principal);
-                        if (variante != null && !variante.variante_obj.IsNullOrEmpty())
+                        var currentVariants = variantes.Where(v => v.sku_erp == item.f121_id_barras_principal);
+
+                        foreach (var v in currentVariants)
                         {
-                            // Extrae el inventory_item_id del JSON variantes_obj
-                            var inventoryItemId = JsonDocument.Parse(variante.variante_obj)
-                                .RootElement.GetProperty("inventory_item_id").GetInt64();
-
-                            // Calcula el valor de available
-                            var available = item.f400_cant_existencia_1 - item.f400_cant_comprometida_1 - item.f400_cant_pos_1;
-
-                            // Genera el JSON para inventario_obj
-                            var inventarioObj = new
+                            if (v != null && !v.variante_obj.IsNullOrEmpty())
                             {
-                                location_id = item.id_location,
-                                inventory_item_id = inventoryItemId.ToString(),
-                                available = available
-                            };
-                            var inventarioObjJson = JsonSerializer.Serialize(inventarioObj);
+                                // Extrae el inventory_item_id del JSON variantes_obj
+                                var inventoryItemId = JsonDocument.Parse(v.variante_obj)
+                                    .RootElement.GetProperty("inventory_item_id").GetInt64();
 
-                            // Busca el inventario existente
-                            var currentInventory = inventarios
-                                .FirstOrDefault(x => x.id_variante == variante.id_variante.ToString() && x.bodega == item.f150_id);
+                                // Calcula el valor de available
+                                var available = item.f400_cant_existencia_1 - item.f400_cant_comprometida_1 - item.f400_cant_pos_1;
 
-                            if (currentInventory == null)
-                            {
-                                // Si no existe, crea un nuevo inventario
-                                newInventories.Add(new Inventarios
+                                // Genera el JSON para inventario_obj
+                                var inventarioObj = new
                                 {
-                                    bodega = item.f150_id,
-                                    id_variante = variante.id_variante.ToString(),
-                                    inventario_obj = inventarioObjJson,
-                                    sku_erp = item.f121_id_barras_principal
-                                });
-                            }
-                            else if (
-                                currentInventory.sku_erp != item.f121_id_barras_principal ||
-                                currentInventory.bodega != item.f150_id ||
-                                currentInventory.inventario_obj != inventarioObjJson)
-                            {
-                                // Si existe y hay cambios, actualiza el inventario
-                                currentInventory.sku_erp = item.f121_id_barras_principal;
-                                currentInventory.bodega = item.f150_id;
-                                currentInventory.inventario_obj = inventarioObjJson;
-                                currentInventory.sincronizado = false;
-                                currentInventory.fecha_sincronizacion = null;
+                                    location_id = item.id_location,
+                                    inventory_item_id = inventoryItemId.ToString(),
+                                    available = available
+                                };
+                                var inventarioObjJson = JsonSerializer.Serialize(inventarioObj);
 
-                                updatedInventories.Add(currentInventory);
+                                // Busca el inventario existente
+                                var currentInventory = inventarios
+                                    .FirstOrDefault(x => x.id_variante == v.id_variante.ToString() && x.bodega == item.f150_id);
+
+                                if (currentInventory == null)
+                                {
+                                    // Si no existe, crea un nuevo inventario
+                                    newInventories.Add(new Inventarios
+                                    {
+                                        bodega = item.f150_id,
+                                        id_variante = v.id_variante.ToString(),
+                                        inventario_obj = inventarioObjJson,
+                                        sku_erp = item.f121_id_barras_principal
+                                    });
+                                }
+                                else if (
+                                    currentInventory.sku_erp != item.f121_id_barras_principal ||
+                                    currentInventory.bodega != item.f150_id ||
+                                    currentInventory.inventario_obj != inventarioObjJson)
+                                {
+                                    // Si existe y hay cambios, actualiza el inventario
+                                    currentInventory.sku_erp = item.f121_id_barras_principal;
+                                    currentInventory.bodega = item.f150_id;
+                                    currentInventory.inventario_obj = inventarioObjJson;
+                                    currentInventory.sincronizado = false;
+                                    currentInventory.fecha_sincronizacion = null;
+
+                                    updatedInventories.Add(currentInventory);
+                                }
                             }
                         }
                     }
