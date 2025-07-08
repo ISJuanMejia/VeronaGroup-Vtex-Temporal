@@ -396,3 +396,7 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# Connekta encrypted files
+Shopify.Satelite/parametroSistema.encrypted
+Shopify.Satelite/queriesSistema.encrypted
