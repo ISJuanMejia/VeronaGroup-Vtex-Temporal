@@ -166,7 +166,7 @@ namespace Shopify.Satelite.ERP
 
             rawMessage = rawMessage.ToLower();
 
-            if (rawMessage.Contains("La unidad de precio en el registro no existe"))
+            if (rawMessage.Contains("el precio unitario debe ser mayor a 0"))
             {
                 return "Posiblemente uno o más productos del pedido no tienen un código de barras igual al configurado en el ERP, o tiene un precio igual a 0.";
             }
