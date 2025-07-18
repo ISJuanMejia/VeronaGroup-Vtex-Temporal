@@ -557,7 +557,8 @@ namespace Shopify.Satelite.Products
         {
             try
             {
-                var orders = await uw.ordenes.WhereAsync(x => x.id_estado != 5 && x.intentos > 3);
+                var fechaLimite = DateTime.Now.AddDays(-5);
+                var orders = await uw.ordenes.WhereAsync(x => x.id_estado != 5 && x.intentos > 3 && x.fecha_creacion >= fechaLimite);
 
                 if (orders.Any())
                 {

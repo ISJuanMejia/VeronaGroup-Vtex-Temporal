@@ -89,8 +89,7 @@ namespace Shopify.Satelite.ERP
                 var response = await sendRequestToConnekta(firstRow, order.Data);
                 var responseBody = await response.Content.ReadAsStringAsync();
                 Console.WriteLine(responseBody);
-                //registerOrderResultSequentially(firstRow, order, response, responseBody);
-                registerOrderResult(order, response, responseBody);
+                registerOrderResult(firstRow, order, response, responseBody);
             }
 
             await UpdateOrderStatuses(unitOfWork, successfulOrders, o => { o.id_estado++; o.intentos = 0; });
@@ -122,12 +121,13 @@ namespace Shopify.Satelite.ERP
                     {
                         var response = await sendRequestToConnekta(firstRow, order.Data);
                         var responseBody = await response.Content.ReadAsStringAsync();
-                        registerOrderResult(order, response, responseBody);
+                        registerOrderResult(firstRow, order, response, responseBody);
                         Console.WriteLine(responseBody);
                     }
                     catch (Exception ex)
                     {
-                        LogTransaction($"Exception processing order {order.Id}: {ex.Message}", DateTime.Now, false);
+                        LogTransaction($"Error: se generó una excepción procesando la orden {order.Id}: {ex.Message}", DateTime.Now, false);
+                        LogTransaction($"JSON de la orden {order.Id}: {order.Data}", DateTime.Now, false);
                         continue;
                     }
                 }
@@ -139,19 +139,41 @@ namespace Shopify.Satelite.ERP
             return true;
         }
 
-        private void registerOrderResult(ProccessData order, HttpResponseMessage response, string responseBody)
+        private void registerOrderResult(DataRow firstRow, ProccessData order, HttpResponseMessage response, string responseBody)
         {
             var orderId = order.Id.Replace("\"", "");
             if (response.IsSuccessStatusCode)
             {
                 successfulOrders.Add(orderId);
-                LogTransaction($"Order {orderId} imported successfully!", DateTime.Now, true);
+                LogTransaction($"{firstRow["descripcion"]}: Orden {orderId} importada exitosamente!", DateTime.Now, true);
+                Console.WriteLine($"{firstRow["descripcion"]}: Orden {orderId} importada exitosamente!");
             }
             else
             {
+                var friendlyMessage = GetFriendlyErrorMessage(responseBody);
+
                 failedOrders.Add(orderId);
-                LogTransaction($"Error importing order {orderId}: {responseBody}", DateTime.Now, false);
+                LogTransaction($"Error importando el conector {firstRow["descripcion"]} en la orden {orderId}: {friendlyMessage}", DateTime.Now, false);
+                LogTransaction($"Detalle técnico del error ({orderId} - {firstRow["descripcion"]}): {responseBody}", DateTime.Now, false);
+
+                Console.WriteLine($"Error importando {firstRow["descripcion"]} en orden {orderId}: {friendlyMessage}");
             }
+        }
+
+        private string GetFriendlyErrorMessage(string rawMessage)
+        {
+            if (string.IsNullOrWhiteSpace(rawMessage)) return "Error desconocido al importar la orden.";
+
+            rawMessage = rawMessage.ToLower();
+
+            if (rawMessage.Contains("La unidad de precio en el registro no existe"))
+            {
+                return "Posiblemente uno o más productos del pedido no tienen un código de barras igual al configurado en el ERP, o tiene un precio igual a 0.";
+            }
+
+            // Agrega más condiciones si aparecen nuevos errores frecuentes
+
+            return "Se produjo un error al importar la orden. Revisa el detalle técnico para más información.";
         }
 
         private async Task UpdateOrderStatuses(UnitOfWork unitOfWork, IEnumerable<string> orderIds, Action<Ordenes> updateAction)

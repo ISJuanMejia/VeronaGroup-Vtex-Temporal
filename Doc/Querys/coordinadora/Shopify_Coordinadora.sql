@@ -35,7 +35,7 @@
 
     Autor: Juan Camilo Mejía
     Fecha de creación: 8/07/2025
-    Última modificación: 8/07/2025
+    Última modificación: 16/07/2025
     ------------------------------------------------------------------------------
 */
 
@@ -55,7 +55,7 @@ FROM conexiones
 DECLARE @batch_size         INT             =   15; --  *   ->  Cuantas guias se traen por petición
 DECLARE @fecha              VARCHAR(10)     =   FORMAT(GETDATE(), 'yyyy-MM-dd')
 DECLARE @valor_declarado    INT             =   30000;
-DECLARE @fecha_inicio       DATETIME        =   '2025-07-10 00:00:00';
+DECLARE @fecha_inicio       DATETIME        =   '2025-07-09 08:00:00';
 
 /*
     *   Declara una variable para especificar el tipo de código de cuenta para el envío:
@@ -165,19 +165,64 @@ SELECT TOP (@batch_size)
             dbo.fn_RemoveAccentMarks(LOWER(f011_descripcion)) = dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.country')))
             AND 
             (
-                dbo.fn_RemoveAccentMarks(LOWER(f012_descripcion)) = dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province')))
-                AND 
-                dbo.fn_RemoveAccentMarks(LOWER(f013_descripcion)) = dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.city'))) 
-                OR	
+                -- Caso 1: Bogotá D.C. (ciudad y departamento son Bogotá)
                 (
-                    dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province'))) LIKE '%bogota%' 
+                    (
+                        '%' + dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province'))) + '%' LIKE '%cundinamarca%' 
+                        OR
+                        '%' + dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province'))) + '%' LIKE '%bogota%' 
+                    )
                     AND 
-                    dbo.fn_RemoveAccentMarks(LOWER(f012_descripcion)) LIKE '%bogota%'
-                )
-                OR	(
-                    dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province'))) LIKE '%bolivar%'
+                    dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.city'))) LIKE    '%bogota%'
                     AND
-                    dbo.fn_RemoveAccentMarks(LOWER(f013_descripcion)) LIKE '%cartagena%'
+                    dbo.fn_RemoveAccentMarks(LOWER(f012_descripcion))   LIKE    '%bogota%'
+                    AND
+                    dbo.fn_RemoveAccentMarks(LOWER(f013_descripcion))   LIKE    '%bogota%'
+                )
+                OR 
+                -- Caso 2: Provincia es Bogotá pero ciudad NO es Bogotá
+                (
+                    (
+                        '%' + dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province'))) + '%' LIKE '%cundinamarca%' 
+                        OR
+                        '%' + dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province'))) + '%' LIKE '%bogota%' 
+                    )
+                    AND 
+                    dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.city'))) NOT LIKE 'bogota'
+                    AND
+                    dbo.fn_RemoveAccentMarks(LOWER(f012_descripcion)) LIKE    '%cundinamarca%'
+                    AND
+                    dbo.fn_RemoveAccentMarks(LOWER(f013_descripcion)) = dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.city')))
+                )
+                OR 
+                -- Caso 3: Bolívar y Cartagena (caso especial)
+                (
+                    dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province')))  LIKE    '%bolivar%'
+                    AND
+                    dbo.fn_RemoveAccentMarks(LOWER(f013_descripcion))   LIKE    '%cartagena%'
+                )
+                OR
+                -- Caso 4: Caso general (otros departamentos)
+                (
+                    dbo.fn_RemoveAccentMarks(LOWER(f012_descripcion)) = dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province')))
+                    AND 
+                    (
+                        dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.city'))) = dbo.fn_RemoveAccentMarks(LOWER(f013_descripcion))
+                        OR 
+                        (
+                            NOT EXISTS (
+                                SELECT 1 FROM locaciones_erp l2
+                                WHERE 
+                                    dbo.fn_RemoveAccentMarks(LOWER(l2.f011_descripcion))    =   dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.country')))
+                                    AND
+                                    dbo.fn_RemoveAccentMarks(LOWER(l2.f012_descripcion))    =   dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province')))
+                                    AND
+                                    dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.city')))    =   dbo.fn_RemoveAccentMarks(LOWER(l2.f013_descripcion))
+                            )
+                            AND
+                            dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.city')))    LIKE    '%' + dbo.fn_RemoveAccentMarks(LOWER(f013_descripcion)) + '%'
+                        )
+                    )
                 )
             )
     )
@@ -189,6 +234,7 @@ WHERE
     o.intentos  <   3
     AND
     o.fecha_creacion > @fecha_inicio;
+
 
 WITH XMLNAMESPACES (
     'http://schemas.xmlsoap.org/soap/envelope/'                     AS  soapenv,
