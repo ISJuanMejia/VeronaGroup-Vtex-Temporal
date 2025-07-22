@@ -14,6 +14,7 @@ namespace Shopify.Satelite.SqlData
                 using var command = conn.CreateCommand();
                 command.CommandText = query;
                 command.CommandType = CommandType.Text;
+                command.CommandTimeout = 120; // Tiempo de espera de 120 segundos
 
                 if (conn.State != ConnectionState.Open)
                 {
@@ -46,6 +47,7 @@ namespace Shopify.Satelite.SqlData
                 using var command = conn.CreateCommand();
                 command.CommandText = query;
                 command.CommandType = CommandType.Text;
+                command.CommandTimeout = 120; // Tiempo de espera de 120 segundos
 
                 if (conn.State != ConnectionState.Open)
                 {
@@ -72,7 +74,7 @@ namespace Shopify.Satelite.SqlData
                 using var command = conn.CreateCommand();
                 command.CommandText = query;
                 command.CommandType = CommandType.Text;
-                command.CommandTimeout = 90; // Tiempo de espera de 90 segundos
+                command.CommandTimeout = 120; // Tiempo de espera de 120 segundos
 
                 if (conn.State != ConnectionState.Open)
                 {
