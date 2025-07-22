@@ -220,7 +220,7 @@ BEGIN TRY
 		oc.f430_num_docto_referencia	IS NULL
 	/*
 		AND 
-		id_orden	IN ('THM-1939','THM-1957','THM-1958','THM-1960')
+		id_orden	IN ('THM-3427')
 	*/
  
 	UPDATE ordenes
@@ -323,6 +323,9 @@ BEGIN TRY
 				,f431_id_bodega			=	@id_bodega_principal
 				,f431_id_motivo			=
 					CASE
+						WHEN
+							JSON_VALUE(LineItems.value, '$.price') = '0.00'
+							THEN @IdMotivoObsequio
 						WHEN 
 							NOT EXISTS (
 								SELECT * FROM OPENJSON(LineItems.value, '$.discount_allocations')
@@ -335,54 +338,61 @@ BEGIN TRY
 							THEN (
 								SELECT
 									CASE 
-										WHEN CAST(
-											ROUND(
-												CAST(
-													REPLACE(
-														JSON_VALUE(LineItems.value, '$.price')
-														, ','
-														, '.'
-													) AS DECIMAL(18,2)
-												), 2
-											) AS DECIMAL(18,2)
-										) - CAST(
-											ROUND(
-												CAST(
-													REPLACE(
-														JSON_VALUE(da.value, '$.amount')
-														, ','
-														, '.'
-													) AS DECIMAL(18,2)
-												), 2
-											) AS DECIMAL(18,2)
-										) = 0 THEN @IdMotivoObsequio
-										WHEN CAST(
-											ROUND(
-												CAST(
-													REPLACE(
-														JSON_VALUE(LineItems.value, '$.price')
-														, ','
-														, '.'
-													) AS DECIMAL(18,2)
-												), 2
-											) AS DECIMAL(18,2)
-										) - CAST(
-											ROUND(
-												CAST(
-													REPLACE(
-														JSON_VALUE(da.value, '$.amount')
-														, ','
-														, '.'
-													) AS DECIMAL(18,2)
-												), 2
-											) AS DECIMAL(18,2)
-										) != 0 THEN @IdMotivoProducto
+										WHEN
+											CAST(
+												ROUND(
+													CAST(
+														REPLACE(
+															JSON_VALUE(LineItems.value, '$.price')
+															, ','
+															, '.'
+														) AS DECIMAL(18,2)
+													), 2
+												) AS DECIMAL(18,2)
+											) - CAST(
+												ROUND(
+													CAST(
+														REPLACE(
+															JSON_VALUE(da.value, '$.amount')
+															, ','
+															, '.'
+														) AS DECIMAL(18,2)
+													), 2
+												) AS DECIMAL(18,2)
+											) = 0
+											THEN @IdMotivoObsequio
+										WHEN
+											CAST(
+												ROUND(
+													CAST(
+														REPLACE(
+															JSON_VALUE(LineItems.value, '$.price')
+															, ','
+															, '.'
+														) AS DECIMAL(18,2)
+													), 2
+												) AS DECIMAL(18,2)
+											) - CAST(
+												ROUND(
+													CAST(
+														REPLACE(
+															JSON_VALUE(da.value, '$.amount')
+															, ','
+															, '.'
+														) AS DECIMAL(18,2)
+													), 2
+												) AS DECIMAL(18,2)
+											) != 0
+											THEN @IdMotivoProducto
 									END
 								FROM OPENJSON(LineItems.value, '$.discount_allocations') as da
 							)
 					END
 				,f431_ind_obsequio		=	
 					CASE
+						WHEN
+							JSON_VALUE(LineItems.value, '$.price') = '0.00'
+							THEN 1
 						WHEN NOT EXISTS (SELECT * FROM OPENJSON(LineItems.value, '$.discount_allocations'))
 							THEN 0
 						WHEN EXISTS (SELECT * FROM OPENJSON(LineItems.value, '$.discount_allocations'))
@@ -440,9 +450,19 @@ BEGIN TRY
 				,f431_id_lista_precio	=	@ListaPrecioProducto
 				,f431_id_unidad_medida	=	ISNULL(TRIM(f122_id_unidad), @UnidadMedidaDefecto)
 				,f431_cant_pedida_base	=	JSON_VALUE(LineItems.value, '$.quantity')
-				,f431_precio_unitario	=	JSON_VALUE(LineItems.value, '$.price')
+				,f431_precio_unitario	=	
+					CASE
+						WHEN
+							JSON_VALUE(LineItems.value, '$.price') = '0.00'
+							THEN '1.0'
+						ELSE
+							JSON_VALUE(LineItems.value, '$.price')
+					END
 				,f431_ind_impto_asumido	=
 					CASE
+						WHEN
+							JSON_VALUE(LineItems.value, '$.price') = '0.00'
+							THEN @IndImpuestoAsumidoObsequio
 						WHEN 
 							NOT EXISTS (
 								SELECT * FROM OPENJSON(LineItems.value, '$.discount_allocations')
@@ -511,6 +531,8 @@ BEGIN TRY
 					I.id_variante				=	v.id_variante
 					AND
 					I.bodega_erp					=	@id_bodega_principal
+			WHERE
+				JSON_VALUE(LineItems.value, '$.gift_card') = 'false'
 		)
 
 		INSERT INTO @Movimientos
@@ -677,40 +699,43 @@ BEGIN TRY
             END
         END
 	
-		INSERT INTO @final(
-			idDocumento,
-			indicaParalelismo,
-			descripcion,
-			idOrden,
-			json
-		)
-		SELECT 
-			@idDocumento
-			,@indicaParalelismo
-			,@descripcion
-			,@order	AS	idOrden
-			,(
-				SELECT
-					[Pedidos]					=	(
-						SELECT *
-						FROM @Pedidos
-						FOR JSON PATH
-					)
-					,[Movto_Pedidos_comercial]	=	(
-						SELECT *
-						FROM @Movimientos
-						FOR JSON PATH
-					)
-					,[Descuentos]				=	(
-						SELECT 
-							f431_nro_registro	=	[row]
-							,f432_vlr_uni		=	amount
-						FROM @tmpDescuento
-						FOR JSON PATH
-					)
-				FOR JSON PATH
-				,WITHOUT_ARRAY_WRAPPER
-			);
+		IF EXISTS (SELECT 1 FROM @Movimientos)
+		BEGIN
+			INSERT INTO @final(
+				idDocumento,
+				indicaParalelismo,
+				descripcion,
+				idOrden,
+				json
+			)
+			SELECT 
+				@idDocumento
+				,@indicaParalelismo
+				,@descripcion
+				,@order	AS	idOrden
+				,(
+					SELECT
+						[Pedidos]					=	(
+							SELECT *
+							FROM @Pedidos
+							FOR JSON PATH
+						)
+						,[Movto_Pedidos_comercial]	=	(
+							SELECT *
+							FROM @Movimientos
+							FOR JSON PATH
+						)
+						,[Descuentos]				=	(
+							SELECT 
+								f431_nro_registro	=	[row]
+								,f432_vlr_uni		=	amount
+							FROM @tmpDescuento
+							FOR JSON PATH
+						)
+					FOR JSON PATH
+					,WITHOUT_ARRAY_WRAPPER
+				);
+		END
 		DELETE @Pedidos
 		DELETE @Movimientos
 		DELETE @ShippingLines
