@@ -102,7 +102,7 @@ BEGIN TRY
 	DECLARE @UnidadMedidaDefecto		VARCHAR(4)		=	'UND';
 	DECLARE	@UnidadMedidaFlete			VARCHAR(4)		=	'UND'
 	DECLARE @ListaPrecioFlete			VARCHAR(3)		=	'999'
-	DECLARE @IdClientePredeterminado	VARCHAR(40)		=	'222222222222'
+	DECLARE @IdClientePredeterminado	VARCHAR(40)		=	'901037498'
     DECLARE @IndObsequio                INT             =   0   
     DECLARE @IndImpuestoAsumidoProducto INT             =   0
 	DECLARE @IndImpuestoAsumidoObsequio INT             =   1
