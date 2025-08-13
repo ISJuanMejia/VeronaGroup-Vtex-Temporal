@@ -1,30 +1,35 @@
 {
-    "version": "0.2.0",
-    "configurations": [
-      {
-        "type": "coreclr",
-        "request": "launch",
-        "name": "Launch .NET Project",
-        "program": "${workspaceFolder}/${input:selectedProject}/bin/Debug/net8.0/${input:selectedProject}.dll",
-        "cwd": "${workspaceFolder}/${input:selectedProject}",
-        "preLaunchTask": "build",
-        "args": ["${input:commandLineArgs}"]
-      }
-    ],
-    "inputs": [
-      {
-        "type": "pickString",
-        "id": "selectedProject",
-        "description": "Select the project to debug",
-        "options": [
-          "Shopify.Escuchador",
-          "Shopify.Satelite"
-        ]
-      },
-      {
-        "type": "promptString",
-        "id": "commandLineArgs",
-        "description": "Enter the command-line arguments (e.g., 3823)"
-      }
-    ]
-  }
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "coreclr",
+      "request": "launch",
+      "name": "Launch .NET Project",
+      "program": "${workspaceFolder}/${input:selectedProject}/bin/Debug/net8.0/${input:selectedProject}.dll",
+      "cwd": "${workspaceFolder}/${input:selectedProject}",
+      "preLaunchTask": "build",
+      "args": ["${input:commandLineArgs}"]
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "Publish .NET Project",
+      "cwd": "${workspaceFolder}/${input:selectedProject}",
+      "preLaunchTask": "publish",
+      "args": []
+    }
+  ],
+  "inputs": [
+    {
+      "type": "pickString",
+      "id": "selectedProject",
+      "description": "Select the project to debug",
+      "options": ["Shopify.Escuchador", "Shopify.Satelite"]
+    },
+    {
+      "type": "promptString",
+      "id": "commandLineArgs",
+      "description": "Enter the command-line arguments (e.g., 3823)"
+    }
+  ]
+}

@@ -1,8 +1,46 @@
-/*  THERMOS    -   COORDINADORA */
+/*  THERMOS    -   COORDINADORA
+    ------------------------------------------------------------------------------
+    DOCUMENTACIÓN DEL SCRIPT: Shopify_Coordinadora.sql
+    ------------------------------------------------------------------------------
+    Descripción:
+        Este script SQL está diseñado para integrarse con el sistema de generación 
+        de guías de Coordinadora desde una tienda Shopify. Permite obtener pedidos 
+        listos para despacho, construir la información requerida y generar la 
+        estructura XML necesaria para consumir el servicio web SOAP de Coordinadora.
+
+    Secciones principales:
+        1. Configuración de parámetros:
+            - Define variables de conexión, parámetros de envío, remitente y destinatario.
+            - Permite ajustar el tamaño de lote, fechas, valores declarados, tipos de cuenta, 
+              producto, nivel de servicio, estado de la guía, usuario y clave de autenticación.
+
+        2. Obtención de pedidos:
+            - Consulta los pedidos facturados y listos para envío desde la base de datos 
+              externa usando OPENROWSET.
+            - Filtra los pedidos según estado, intentos y fecha de creación.
+
+        3. Determinación de ciudad de destino:
+            - Asocia cada pedido con el código de ciudad de destino requerido por Coordinadora, 
+              utilizando funciones para normalizar y comparar nombres de ciudades y departamentos.
+
+        4. Generación de XML para el servicio web:
+            - Construye el XML SOAP requerido por el servicio de generación de guías de Coordinadora.
+            - Incluye todos los datos del remitente, destinatario, detalles del envío y autenticación.
+            - Utiliza CTEs y FOR XML PATH para estructurar correctamente el mensaje.
+
+    Notas adicionales:
+        - El script está preparado para producción, pero incluye comentarios para cambiar a sandbox.
+        - Los parámetros y credenciales deben ser gestionados con seguridad.
+        - Es importante validar los datos de entrada y salida para evitar errores en la integración.
+
+    Autor: Juan Camilo Mejía
+    Fecha de creación: 8/07/2025
+    Última modificación: 16/07/2025
+    ------------------------------------------------------------------------------
+*/
 
 /*  Configuración de parametros */
 
--- TODO CONSULTAR AL ERP SI EL PEDIDO SE ENCUENTRA FACTURADO
 DECLARE @conexion VARCHAR(MAX);
 DECLARE @base_datos VARCHAR(MAX);
 
@@ -14,9 +52,10 @@ FROM conexiones
 /*
     *   GENERAL
 */
-DECLARE @batch_size         INT             =   5; --  *   ->  Cuantas guias se traen por petición
+DECLARE @batch_size         INT             =   15; --  *   ->  Cuantas guias se traen por petición
 DECLARE @fecha              VARCHAR(10)     =   FORMAT(GETDATE(), 'yyyy-MM-dd')
 DECLARE @valor_declarado    INT             =   30000;
+DECLARE @fecha_inicio       DATETIME        =   '2025-07-09 08:00:00';
 
 /*
     *   Declara una variable para especificar el tipo de código de cuenta para el envío:
@@ -44,7 +83,7 @@ DECLARE @codigo_producto    INT             =   6;
 */
 DECLARE @nivel_servicio INT             =   1;
 DECLARE @contenido      VARCHAR(255)    =   'confecciones';
-DECLARE @observaciones  VARCHAR(255)    =   'Pedido del ERP Siesa';
+DECLARE @observaciones  VARCHAR(255)    =   'THM: TECNOLOGÍA, MODA Y FUNCIONALIDAD';
 
 /*
     *   Declara una variable para especificar el estado para la generación de la guía:
@@ -103,10 +142,10 @@ EXEC('
                 AND
                 f430_ind_facturado  =   1
                 AND
-                f430_ts >= ''''2025-06-06''''
+                f430_ts >= ''''' + @fecha_inicio + '''''
         ''
     )
-')
+');
 
 DECLARE @ciudades_ordenes TABLE (
     id_orden                VARCHAR(10)
@@ -126,19 +165,64 @@ SELECT TOP (@batch_size)
             dbo.fn_RemoveAccentMarks(LOWER(f011_descripcion)) = dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.country')))
             AND 
             (
-                dbo.fn_RemoveAccentMarks(LOWER(f012_descripcion)) = dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province')))
-                AND 
-                dbo.fn_RemoveAccentMarks(LOWER(f013_descripcion)) = dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.city'))) 
-                OR	
+                -- Caso 1: Bogotá D.C. (ciudad y departamento son Bogotá)
                 (
-                    dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province'))) LIKE '%bogota%' 
+                    (
+                        '%' + dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province'))) + '%' LIKE '%cundinamarca%' 
+                        OR
+                        '%' + dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province'))) + '%' LIKE '%bogota%' 
+                    )
                     AND 
-                    dbo.fn_RemoveAccentMarks(LOWER(f012_descripcion)) LIKE '%bogota%'
-                )
-                OR	(
-                    dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province'))) LIKE '%bolivar%'
+                    dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.city'))) LIKE    '%bogota%'
                     AND
-                    dbo.fn_RemoveAccentMarks(LOWER(f013_descripcion)) LIKE '%cartagena%'
+                    dbo.fn_RemoveAccentMarks(LOWER(f012_descripcion))   LIKE    '%bogota%'
+                    AND
+                    dbo.fn_RemoveAccentMarks(LOWER(f013_descripcion))   LIKE    '%bogota%'
+                )
+                OR 
+                -- Caso 2: Provincia es Bogotá pero ciudad NO es Bogotá
+                (
+                    (
+                        '%' + dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province'))) + '%' LIKE '%cundinamarca%' 
+                        OR
+                        '%' + dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province'))) + '%' LIKE '%bogota%' 
+                    )
+                    AND 
+                    dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.city'))) NOT LIKE 'bogota'
+                    AND
+                    dbo.fn_RemoveAccentMarks(LOWER(f012_descripcion)) LIKE    '%cundinamarca%'
+                    AND
+                    dbo.fn_RemoveAccentMarks(LOWER(f013_descripcion)) = dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.city')))
+                )
+                OR 
+                -- Caso 3: Bolívar y Cartagena (caso especial)
+                (
+                    dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province')))  LIKE    '%bolivar%'
+                    AND
+                    dbo.fn_RemoveAccentMarks(LOWER(f013_descripcion))   LIKE    '%cartagena%'
+                )
+                OR
+                -- Caso 4: Caso general (otros departamentos)
+                (
+                    dbo.fn_RemoveAccentMarks(LOWER(f012_descripcion)) = dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province')))
+                    AND 
+                    (
+                        dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.city'))) = dbo.fn_RemoveAccentMarks(LOWER(f013_descripcion))
+                        OR 
+                        (
+                            NOT EXISTS (
+                                SELECT 1 FROM locaciones_erp l2
+                                WHERE 
+                                    dbo.fn_RemoveAccentMarks(LOWER(l2.f011_descripcion))    =   dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.country')))
+                                    AND
+                                    dbo.fn_RemoveAccentMarks(LOWER(l2.f012_descripcion))    =   dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.province')))
+                                    AND
+                                    dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.city')))    =   dbo.fn_RemoveAccentMarks(LOWER(l2.f013_descripcion))
+                            )
+                            AND
+                            dbo.fn_RemoveAccentMarks(LOWER(JSON_VALUE(o.orden_obj, '$.shipping_address.city')))    LIKE    '%' + dbo.fn_RemoveAccentMarks(LOWER(f013_descripcion)) + '%'
+                        )
+                    )
                 )
             )
     )
@@ -149,14 +233,8 @@ WHERE
     AND
     o.intentos  <   3
     AND
-    o.id_orden = 'THM-2426'
-ORDER BY o.id DESC;
+    o.fecha_creacion > @fecha_inicio;
 
-UPDATE o
-SET o.intentos  =   4
-FROM ordenes    AS  o
-INNER JOIN @ciudades_ordenes    AS  co ON   o.id_orden  =   co.id_orden
-WHERE   co.ciudad_destinatario  IS NULL;
 
 WITH XMLNAMESPACES (
     'http://schemas.xmlsoap.org/soap/envelope/'                     AS  soapenv,
@@ -178,7 +256,7 @@ SELECT TOP (@batch_size)
 			    (
                     SELECT 
                         [@xsi:type]                 =   'ser:Agw_typeGenerarGuiaIn'
-                        ,[codigo_remision]          =   ''  -- TODO Verificar
+                        ,[codigo_remision]          =   ''
                         ,[fecha]                    =   @fecha
                         ,[id_cliente]               =   @id_cliente
                         ,[id_remitente]             =   0
@@ -196,7 +274,7 @@ SELECT TOP (@batch_size)
                                 ,' '
                                 ,JSON_VALUE(o.orden_obj, '$.shipping_address.address2')
                             )
-                        ,[ciudad_destinatario]      =   o.ciudad_destinatario
+                        ,[ciudad_destinatario]      =   ISNULL(o.ciudad_destinatario, '00000000')
                         ,[telefono_destinatario]    =   
                             REPLACE(
                                 JSON_VALUE(o.orden_obj, '$.shipping_address.phone')
@@ -272,4 +350,3 @@ SELECT TOP (@batch_size)
     ,TYPE
 ) AS xml
 FROM @ciudades_ordenes   AS  o
-WHERE ciudad_destinatario IS NOT NULL
