@@ -1,27 +1,34 @@
 {
-    "version": "2.0.0",
-    "tasks": [
-        {
-            "label": "build",
-            "type": "shell",
-            "command": "dotnet",
-            "args": [
-                "build",
-                "${workspaceFolder}/${input:selectedProject}"
-            ],
-            "problemMatcher": "$msCompile"
-        }
-    ],
-    "inputs": [
-        {
-            "type": "pickString",
-            "id": "selectedProject",
-            "description": "Select the project to build",
-            "options": [
-                "Shopify.Escuchador",
-                "Shopify.Satelite"
-            ]
-        }
-    ]
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build",
+      "type": "shell",
+      "command": "dotnet",
+      "args": ["build", "${workspaceFolder}/${input:selectedProject}"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "publish",
+      "type": "shell",
+      "command": "dotnet",
+      "args": [
+        "publish",
+        "${workspaceFolder}/${input:selectedProject}/${input:selectedProject}.csproj",
+        "-c",
+        "Release",
+        "-o",
+        "${workspaceFolder}/${input:selectedProject}/bin/Release/net8.0"
+      ],
+      "problemMatcher": "$msCompile"
+    }
+  ],
+  "inputs": [
+    {
+      "type": "pickString",
+      "id": "selectedProject",
+      "description": "Select the project",
+      "options": ["Shopify.Escuchador", "Shopify.Satelite"]
+    }
+  ]
 }
- 
