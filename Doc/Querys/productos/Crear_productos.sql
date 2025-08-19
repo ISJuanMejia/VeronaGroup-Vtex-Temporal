@@ -161,9 +161,17 @@ EXEC('
 				,f121_id_barras_principal
 			FROM	' + @bd + '.dbo.t121_mc_items_extensiones
             WHERE
-                f121_fecha_actualizacion    >   ''''' + @FechaInicio + '''''
-                OR
-                f121_fecha_creacion         >   ''''' + @FechaInicio + '''''
+                (
+                    f121_fecha_actualizacion    >   ''''' + @FechaInicio + '''''
+                    OR
+                    f121_fecha_creacion         >   ''''' + @FechaInicio + '''''
+                )
+                AND
+                (
+                    f121_id_barras_principal IS NOT NULL
+                    AND
+                    TRIM(f121_id_barras_principal) <> ''''''''
+                )
 		''
 	)
 ')
