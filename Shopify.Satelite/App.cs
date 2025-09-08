@@ -82,7 +82,6 @@ namespace Shopify.Satelite
                         await _products.ProductRequest(_unitOfWork);
                         break;
 
-
                     //  *   De integración -> Siesa
                     //Ejecuta peticiones desde la Base de datos de la integración hacía Connekta
                     case 2498:
