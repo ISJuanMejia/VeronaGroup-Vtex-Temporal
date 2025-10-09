@@ -32,7 +32,7 @@ namespace Compartido.Apis
             // Procesar los encabezados para obtener el enlace (si existe)
             if (response.Headers.TryGetValues("Link", out var links))
             {
-                DataProcess[0] = links.First().Replace("<", "").Replace(">", "");
+                DataProcess[0] = links.First().Replace("<", "").Replace(">", "").Split(";")[0];
             }
 
             // Asignar el contenido JSON a DataProcess
@@ -62,7 +62,7 @@ namespace Compartido.Apis
             if (response.Headers.TryGetValues("Link", out var links))
             {
                 string[] linkSplit = links.First().Replace("<", "").Replace(">", "").Split(',');
-                values[0] = linkSplit.Length > 1 ? linkSplit[1] : DBNull.Value.ToString();
+                values[0] = linkSplit.Length > 1 ? linkSplit[1].Split(";")[0] : DBNull.Value.ToString();
             }
 
             return values;
