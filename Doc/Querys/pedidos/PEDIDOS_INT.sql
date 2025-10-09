@@ -299,6 +299,12 @@ BEGIN TRY
 				ELSE @IdClientePredeterminado
 				END;
 
+			SET @IdTercero = 
+				CASE
+					WHEN	dbo.fn_KeepNumbersHyphen(@IdTercero)	LIKE		'%-%'		THEN	LEFT(@IdTercero, (CHARINDEX('-', @IdTercero) - 1))	/* Si contiene guion es NIT */
+					ELSE	@IdTercero																		/* Cualquier otro caso es Cédula */
+				END;
+
 			/*	Encabezado	*/
 			INSERT INTO @Pedidos
 			SELECT
