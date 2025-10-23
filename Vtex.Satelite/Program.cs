@@ -3,7 +3,7 @@ using Compartido.UnidadTrabajo;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Shopify.Satelite;
+using Vtex.Satelite;
 
 namespace InterfazConsola
 {

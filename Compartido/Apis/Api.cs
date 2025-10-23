@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Compartido.Apis
 {
-    public class ShopifyApiClient : Interfaces
+    public class VtexApiClient : Interfaces
     {
         public string[] DataProcess { get; set; } = new string[2];
         public async Task<string> DataRequest(string Method, string Filter = "")
@@ -17,7 +17,7 @@ namespace Compartido.Apis
             // Configurar encabezados de la solicitud
             client.DefaultRequestHeaders.Add("Authorization",
                 $"Basic {Convert.ToBase64String(Encoding.ASCII.GetBytes($"{APIKey}:{APISecretKey}"))}");
-            client.DefaultRequestHeaders.Add("X-Shopify-Access-Token", APIAccessToken);
+            client.DefaultRequestHeaders.Add("X-Vtex-Access-Token", APIAccessToken);
             client.DefaultRequestHeaders.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
 
             // Realizar la solicitud GET
@@ -47,7 +47,7 @@ namespace Compartido.Apis
             // Configurar autenticación y encabezados
             client.DefaultRequestHeaders.Add("Authorization",
                 $"Basic {Convert.ToBase64String(Encoding.ASCII.GetBytes($"{APIKey}:{APISecretKey}"))}");
-            client.DefaultRequestHeaders.Add("X-Shopify-Access-Token", APIAccessToken);
+            client.DefaultRequestHeaders.Add("X-Vtex-Access-Token", APIAccessToken);
             client.DefaultRequestHeaders.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
 
             // Realizar la solicitud GET
@@ -80,7 +80,7 @@ namespace Compartido.Apis
                 // Configuración básica del cliente
                 var credentials = Convert.ToBase64String(Encoding.ASCII.GetBytes($"{APIKey}:{APISecretKey}"));
                 client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", credentials);
-                client.DefaultRequestHeaders.Add("X-Shopify-Access-Token", APIAccessToken);
+                client.DefaultRequestHeaders.Add("X-Vtex-Access-Token", APIAccessToken);
 
                 // Configuración de la solicitud
                 var content = new StringContent(json, Encoding.UTF8, "application/json");
@@ -105,31 +105,31 @@ namespace Compartido.Apis
             }
         }
 
-        public async Task<HttpResponseMessage> PostShopifyAsync(string method, string json)
+        public async Task<HttpResponseMessage> PostVtexAsync(string method, string json)
         {
             using var client = new HttpClient { BaseAddress = new Uri($"{UrlTienda}/{VersionAPI}/") };
             client.DefaultRequestHeaders.Add("Authorization", $"Basic {Convert.ToBase64String(Encoding.ASCII.GetBytes($"{APIKey}:{APISecretKey}"))}");
-            client.DefaultRequestHeaders.Add("X-Shopify-Access-Token", APIAccessToken);
+            client.DefaultRequestHeaders.Add("X-Vtex-Access-Token", APIAccessToken);
 
             var content = new StringContent(json, Encoding.UTF8, "application/json");
             return await client.PostAsync(method, content);
         }
 
-        public async Task<HttpResponseMessage> PutShopifyAsync(string method, string json)
+        public async Task<HttpResponseMessage> PutVtexAsync(string method, string json)
         {
             using var client = new HttpClient { BaseAddress = new Uri($"{UrlTienda}/{VersionAPI}/") };
             client.DefaultRequestHeaders.Add("Authorization", $"Basic {Convert.ToBase64String(Encoding.ASCII.GetBytes($"{APIKey}:{APISecretKey}"))}");
-            client.DefaultRequestHeaders.Add("X-Shopify-Access-Token", APIAccessToken);
+            client.DefaultRequestHeaders.Add("X-Vtex-Access-Token", APIAccessToken);
 
             var content = new StringContent(json, Encoding.UTF8, "application/json");
             return await client.PutAsync(method, content);
         }
 
-        public async Task<HttpResponseMessage> GetShopifyAsync(string method)
+        public async Task<HttpResponseMessage> GetVtexAsync(string method)
         {
             using var client = new HttpClient { BaseAddress = new Uri($"{UrlTienda}/{VersionAPI}/") };
             client.DefaultRequestHeaders.Add("Authorization", $"Basic {Convert.ToBase64String(Encoding.ASCII.GetBytes($"{APIKey}:{APISecretKey}"))}");
-            client.DefaultRequestHeaders.Add("X-Shopify-Access-Token", APIAccessToken);
+            client.DefaultRequestHeaders.Add("X-Vtex-Access-Token", APIAccessToken);
 
             return await client.GetAsync(method);
         }

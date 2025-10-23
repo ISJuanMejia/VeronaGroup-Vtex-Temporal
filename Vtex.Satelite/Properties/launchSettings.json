@@ -1,6 +1,6 @@
 {
   "profiles": {
-    "Shopify.Satelite": {
+    "Vtex.Satelite": {
       "commandName": "Project",
       "commandLineArgs": "2503"
     }

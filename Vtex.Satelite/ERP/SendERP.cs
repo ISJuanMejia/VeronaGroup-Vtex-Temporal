@@ -1,13 +1,13 @@
 ﻿using Compartido.Configuraciones;
 using Compartido.Entidades.BaseDatosCliente;
 using Compartido.UnidadTrabajo;
-using Shopify.Satelite.Apis;
-using Shopify.Satelite.SqlData;
+using Vtex.Satelite.Apis;
+using Vtex.Satelite.SqlData;
 using System.Collections.Concurrent;
 using System.Data;
 using System.Threading.Channels;
 
-namespace Shopify.Satelite.ERP
+namespace Vtex.Satelite.ERP
 {
     public class SendERP : Interfaces
     {

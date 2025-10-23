@@ -398,5 +398,5 @@ FodyWeavers.xsd
 *.sln.iml
 
 # Connekta encrypted files
-Shopify.Satelite/parametroSistema.encrypted
-Shopify.Satelite/queriesSistema.encrypted
+Vtex.Satelite/parametroSistema.encrypted
+Vtex.Satelite/queriesSistema.encrypted

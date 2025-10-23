@@ -1,7 +1,7 @@
 ﻿using Compartido.Configuraciones;
 using System.Data;
 
-namespace Shopify.Satelite.SqlData
+namespace Vtex.Satelite.SqlData
 {
     public class ExecSqlData : Interfaces
     {
@@ -26,30 +26,6 @@ namespace Shopify.Satelite.SqlData
             {
                 AgregarTransaccionLog("Conexion con encontrada", fechaInicioProceso, false);
                 return new List<string>();
-            }
-        }
-        public async Task<DataTable> GetQueryDTAsync(string conexionEcommerce, int id_interface, bool isConexionIntegracion = false)
-        {
-
-            if (conexionEcommerce != null)
-            {
-                var queriesInterface = GetOflineInterfaceConfig(id_interface);
-
-                if (queriesInterface?.Count() > 0)
-                {
-                    return await _sql.ExecuteQueryDTAsync(queriesInterface.FirstOrDefault()!.query, conexionEcommerce);
-                }
-                else
-                {
-                    AgregarTransaccionLog("Interface no encontrada", fechaInicioProceso, false);
-                }
-
-                return new DataTable();
-            }
-            else
-            {
-                AgregarTransaccionLog("Conexion con encontrada", fechaInicioProceso, false);
-                return new DataTable();
             }
         }
 
@@ -88,29 +64,6 @@ namespace Shopify.Satelite.SqlData
             {
                 AgregarTransaccionLog("Conexion con encontrada", fechaInicioProceso, false);
                 return false;
-            }
-        }
-        public async Task<DataSet> GetQueryDSAsync(string conexionEcommerce, int id_interface)
-        {
-            if (conexionEcommerce != null)
-            {
-                var queriesInterface = GetOflineInterfaceConfig(id_interface);
-                if (queriesInterface?.Count() > 0)
-                {
-                    return await _sql.ExecuteQueriesInParallelAsync(queriesInterface, conexionEcommerce);
-                    // return await _sql.ExecuteQueriesInParallelAsync(queriesInterface, Seguridad.DesEncriptar(conexion));
-                }
-                else
-                {
-                    AgregarTransaccionLog("Interface no encontrada", fechaInicioProceso, false);
-                }
-
-                return new DataSet();
-            }
-            else
-            {
-                AgregarTransaccionLog("Conexion con encontrada", fechaInicioProceso, false);
-                return new DataSet(); ;
             }
         }
     }

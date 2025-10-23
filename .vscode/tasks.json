@@ -28,7 +28,7 @@
       "type": "pickString",
       "id": "selectedProject",
       "description": "Select the project",
-      "options": ["Shopify.Escuchador", "Shopify.Satelite"]
+      "options": ["Vtex.Satelite"]
     }
   ]
 }

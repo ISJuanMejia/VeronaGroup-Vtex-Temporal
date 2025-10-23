@@ -1,6 +1,6 @@
 ﻿using System.Data;
 
-namespace Shopify.Satelite.ERP
+namespace Vtex.Satelite.ERP
 {
     public static class Helpers
     {

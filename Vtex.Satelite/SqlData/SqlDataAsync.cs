@@ -2,7 +2,7 @@
 using Microsoft.Data.SqlClient;
 using System.Data;
 
-namespace Shopify.Satelite.SqlData
+namespace Vtex.Satelite.SqlData
 {
     public class SqlDataAsync
     {
@@ -93,46 +93,6 @@ namespace Shopify.Satelite.SqlData
 
             return dataTable;
         }
-
-        public async Task<DataSet> ExecuteQueriesInParallelAsync(IEnumerable<Query> queries, string connectionString, int maxParallelism = 5)
-        {
-            var dsResultados = new DataSet();
-            var semaphore = new SemaphoreSlim(maxParallelism); // Limitar a maxParallelism consultas simultáneas
-
-            var tasks = queries.Select(async row =>
-            {
-                await semaphore.WaitAsync();
-                try
-                {
-                    using var sqlConnection = new SqlConnection(connectionString);
-                    await sqlConnection.OpenAsync();
-
-                    using var sqlCommand = new SqlCommand(row.query, sqlConnection)
-                    {
-                        CommandType = CommandType.Text,
-                        CommandTimeout = 999999999
-                    };
-
-                    using var reader = await sqlCommand.ExecuteReaderAsync();
-                    var dataTable = new DataTable();
-                    dataTable.Load(reader);
-
-                    lock (dsResultados)
-                    {
-                        dsResultados.Tables.Add(dataTable);
-                    }
-                }
-                finally
-                {
-                    semaphore.Release();
-
-                }
-            });
-
-            await Task.WhenAll(tasks);
-            return dsResultados;
-        }
-
 
     }
 }

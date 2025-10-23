@@ -1,6 +1,6 @@
 ﻿using Compartido.Configuraciones;
 
-namespace Shopify.Satelite.Apis
+namespace Vtex.Satelite.Apis
 {
     public static class ConnektaApiClient
     {
